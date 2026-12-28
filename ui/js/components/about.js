@@ -26,6 +26,7 @@ function versoesHtml(changelog) {
     .replace(/^\[[^\]]+\]: .*$/gm, "")
     .split(/^## /m)
     .slice(1)
+    .filter((s) => s.includes("\n- "))
     .map((s, i) => {
       const [titulo, ...resto] = s.split("\n");
       const [, nome, data = ""] = titulo.match(/^\[(.+?)\](?: - (.+))?/) || [null, titulo];

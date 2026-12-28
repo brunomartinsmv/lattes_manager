@@ -2,9 +2,9 @@
 
 Português · [English](README.en.md)
 
-Organiza o Currículo Lattes e os comprovantes de cada item. Os dados ficam em uma pasta sua, em um banco SQLite.
+O [Lattes Manager](https://github.com/NEPEM-UFSC/lattes_manager) organiza o Currículo Lattes e os comprovantes de cada item. Os dados ficam em uma pasta sua, em um banco SQLite.
 
-Este repositório é um fork do [Lattes Manager](https://github.com/NEPEM-UFSC/lattes_manager), criado pelo Prof. Dr. Tiago Olivoto (LEMGAD/NEPEM/UFSC). Ele parte da versão 1.5.0 e muda a interface e a forma de rodar o app. Não é a versão oficial. Para instalar o app no Windows, no macOS ou no Linux, use os [instaladores do projeto original](https://github.com/NEPEM-UFSC/lattes_manager/releases).
+Este é um fork pessoal do app criado pelo Prof. Dr. Tiago Olivoto (LEMGAD/NEPEM/UFSC). Parti da versão 1.5.0 para redesenhar a interface e acrescentar um modo servidor, acessível pelo navegador. Não é a versão oficial. Para instalar no Windows, no macOS ou no Linux, use os [instaladores do projeto original](https://github.com/NEPEM-UFSC/lattes_manager/releases).
 
 ![Tela inicial com o total de registros, os itens sem comprovante e os comprovantes por categoria](docs/imagens/inicio.webp)
 
@@ -12,10 +12,10 @@ Todas as imagens usam dados fictícios.
 
 ## O que muda em relação ao original
 
-- A interface foi redesenhada para computador, tablet e celular, com tema claro e escuro.
-- As pendências viraram uma fila: um registro por vez, e você solta o PDF na tela.
-- O app também roda como servidor em um computador Linux, e você o abre no navegador dos seus outros aparelhos pelo Tailscale.
-- O cadastro de usuário, o envio de dados de uso e a atualização automática foram removidos.
+- Redesenhei a interface para computador, tablet e celular, com tema claro e escuro.
+- As pendências viraram uma fila. Ela mostra um registro por vez, e você solta o PDF na tela.
+- No modo servidor, o app roda em um computador Linux e abre no navegador de outros aparelhos pelo Tailscale.
+- Removi o cadastro de usuário, o envio de dados de uso e a atualização automática.
 - As referências exportadas trazem todos os autores de cada produção.
 
 A lista completa está no [CHANGELOG](CHANGELOG.md).
@@ -36,7 +36,7 @@ A lista completa está no [CHANGELOG](CHANGELOG.md).
 
 ### Gerar comprovantes
 
-O app junta os comprovantes escolhidos em um PDF, com capa e sumário. Há seis designs.
+O app junta os comprovantes escolhidos em um único PDF, com capa e sumário. Você escolhe entre seis designs.
 
 ![Janela para gerar o PDF, com as miniaturas dos seis designs](docs/imagens/gerar-comprovantes.webp)
 
@@ -51,12 +51,12 @@ O app junta os comprovantes escolhidos em um PDF, com capa e sumário. Há seis 
 ## O que o app faz
 
 - Importa o XML do Currículo Lattes e mostra o que é novo antes de gravar.
-- Cadastra produções por DOI ou PDF, com metadados da Crossref e do OpenAlex.
-- Vincula, renomeia e confere os comprovantes: arquivos ausentes, sem registro e duplicados.
+- Cadastra produções por DOI ou PDF, buscando metadados na Crossref e no OpenAlex.
+- Vincula, renomeia e confere os comprovantes, apontando arquivos ausentes, sem registro ou duplicados.
 - Sugere a categoria de documentos novos, com OCR para imagens.
 - Simula a pontuação do currículo em baremas de concurso e progressão.
-- Exporta para Excel, para o Importar do Lattes (XML) e em BibTeX, RIS, ABNT e Vancouver.
-- Faz backup do banco e dos comprovantes, e restaura.
+- Exporta para Excel, BibTeX, RIS, ABNT e Vancouver, além de gerar o XML para o Importar do Lattes.
+- Faz e restaura backups do banco e dos comprovantes.
 
 ## Rodar como servidor
 
@@ -83,7 +83,7 @@ O endereço é `https://<máquina>.<tailnet>.ts.net:8452`. O servidor só aceita
 
 ### Cópia para a nuvem (opcional)
 
-Vem desligada. Quando ligada, o `rclone` copia o banco e os comprovantes para as pastas que você escolher, a cada 15 minutos. Configure antes o seu destino com `rclone config`, depois:
+Vem desligada. Quando ligada, o `rclone` copia o banco e os comprovantes para as pastas que você escolher, a cada 15 minutos. Configure antes o seu destino com `rclone config` e rode:
 
 ```sh
 cp servidor/nuvem.env.exemplo ~/.config/lattes-manager/nuvem.env
@@ -102,7 +102,7 @@ cargo tauri dev                 # janela do app, com o Tauri CLI 2
 
 A interface fica em `ui/` (HTML, CSS e JavaScript, sem bundler) e o backend em `src/` (Rust). As regras visuais estão em [AGENTS.md](AGENTS.md), e as decisões do redesenho em [docs/redesenho](docs/redesenho/README.md).
 
-Este fork não publica instaladores. No dia a dia eu uso só o modo servidor, então a janela de desktop recebeu menos teste.
+Este fork não publica instaladores. No dia a dia eu uso só o modo servidor, então ainda não testei o redesenho na janela de desktop.
 
 ## Privacidade
 

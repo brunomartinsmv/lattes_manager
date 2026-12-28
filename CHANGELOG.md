@@ -6,6 +6,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não publicado]
 
+## [2.0.0] - 2026-12-28
+
 ### Adicionado
 
 - Modo servidor: o app roda em uma máquina e abre no navegador das outras pela rede privada do Tailscale, só para o dono.
@@ -19,7 +21,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - Interface redesenhada: tela inicial em abas, um conjunto único de ícones e menos enfeite.
 - Espaçamentos, cantos, pesos de letra e ícones seguem uma escala só. Nenhum texto fica abaixo de 12 px.
-- No tablet, tabelas, Configurações e as ferramentas cabem na tela sem coluna cortada. No celular, tabelas com seleção viram lista.
+- No tablet, Configurações e as ferramentas cabem na tela. A tabela de Produções ainda pede rolagem lateral em algumas larguras. No celular, tabelas com seleção viram lista.
 - No tema escuro, links, menus suspensos e a opção selecionada ficaram mais visíveis.
 - O menu lateral segue o tema claro ou escuro. Recolhido, abre ao passar o mouse, sem empurrar o conteúdo.
 - Configurações fica no rodapé do menu, com ícone de engrenagem. Tour e Sobre ficam dentro dela.
@@ -263,7 +265,8 @@ Primeira versão pública.
 - Abrir, excluir e renomear arquivos não aceitam caminhos fora da pasta do currículo, exceto para abrir os que o próprio app acabou de gravar.
 - Política de segurança de conteúdo (CSP) na janela do app.
 
-[Não publicado]: https://github.com/brunomartinsmv/lattes_manager/compare/v1.5.0...HEAD
+[Não publicado]: https://github.com/brunomartinsmv/lattes_manager/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/brunomartinsmv/lattes_manager/compare/v1.5.0...v2.0.0
 [1.5.0]: https://github.com/brunomartinsmv/lattes_manager/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/brunomartinsmv/lattes_manager/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/brunomartinsmv/lattes_manager/compare/v1.3.0...v1.3.1
