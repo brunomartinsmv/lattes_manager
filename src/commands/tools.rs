@@ -202,7 +202,7 @@ pub fn pick_backup_target(
     };
     let dir = crate::strip_verbatim(&state.root_dir).join("backups");
     let _ = std::fs::create_dir_all(&dir);
-    Ok(rfd::FileDialog::new()
+    Ok(crate::web::FileDialog::new()
         .set_title("Salvar Cofre / Backup do Lattes Manager")
         .set_directory(&dir)
         .set_file_name(&name)
@@ -257,7 +257,7 @@ pub async fn create_backup(
 #[tauri::command]
 pub fn pick_backup_file(state: tauri::State<'_, AppState>) -> Result<Option<String>, String> {
     let dir = crate::strip_verbatim(&state.root_dir).join("backups");
-    let mut d = rfd::FileDialog::new()
+    let mut d = crate::web::FileDialog::new()
         .set_title("Escolher Cofre / Backup para restaurar")
         .add_filter(
             "Cofre do Lattes Manager (*.lattespack, *.zip, *.db)",
@@ -468,7 +468,7 @@ pub fn get_unmatched_scholar_articles(
 
 #[tauri::command]
 pub fn pick_qualis_file() -> Result<Option<String>, String> {
-    Ok(rfd::FileDialog::new()
+    Ok(crate::web::FileDialog::new()
         .set_title("Selecionar a planilha do Qualis (Plataforma Sucupira)")
         .add_filter(
             "Planilhas (*.xlsx, *.xls, *.ods, *.csv)",
@@ -788,7 +788,7 @@ pub fn export_lattes_salvar(
         "importar_no_lattes_{}.xml",
         chrono::Local::now().format("%Y-%m-%d")
     );
-    let Some(target) = rfd::FileDialog::new()
+    let Some(target) = crate::web::FileDialog::new()
         .set_title("Salvar XML para importar no Lattes")
         .set_file_name(&nome)
         .add_filter("XML (*.xml)", &["xml"])

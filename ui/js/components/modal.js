@@ -6,6 +6,7 @@ import { api } from "../api.js";
 import { easyClose } from "../theme.js";
 import { FieldHistory } from "./fieldHistory.js";
 import { ProofPickerModal } from "./proofPicker.js";
+import { icone } from "../icons.js";
 
 const foldKey = (s) =>
   String(s || "")
@@ -15,13 +16,13 @@ const foldKey = (s) =>
     .toLowerCase();
 
 const DADOS_GERAIS_PLACEHOLDERS = {
-  identificacao: "Ex: RG, CPF, portaria de nomeação, alteração de nome ou documento de identificação...",
-  endereco: "Ex: Endereço profissional/residencial atualizado, sala, ramal ou comprovante de lotação...",
-  "licenca maternidade, paternidade e adocao": "Ex: Licença maternidade/paternidade/adoção — período (dd/mm/aaaa a dd/mm/aaaa), processo ou portaria...",
-  idiomas: "Ex: Inglês (compreende bem, fala bem, lê bem, escreve bem) — Certificado de proficiência...",
-  "premios e titulos": "Ex: Prêmio / Menção Honrosa — entidade promotora e premiação...",
-  "texto inicial do curriculo lattes": "Cole ou descreva o texto inicial / resumo biográfico exibido no Currículo Lattes...",
-  "outras informacoes relevantes": "Ex: Informações complementares relevantes para o Currículo Lattes ou progressão docente...",
+  identificacao: "Ex: RG, CPF, portaria de nomeação, alteração de nome ou documento de identificação",
+  endereco: "Ex: Endereço profissional ou residencial, sala, ramal ou comprovante de lotação",
+  "licenca maternidade, paternidade e adocao": "Ex: Licença maternidade, paternidade ou adoção, período (dd/mm/aaaa a dd/mm/aaaa), processo ou portaria",
+  idiomas: "Ex: Inglês (compreende, fala, lê e escreve bem), certificado de proficiência",
+  "premios e titulos": "Ex: Prêmio ou menção honrosa, entidade promotora",
+  "texto inicial do curriculo lattes": "Cole ou descreva o texto inicial exibido no Currículo Lattes",
+  "outras informacoes relevantes": "Ex: Informações complementares para o Currículo Lattes ou progressão docente",
 };
 
 export class RecordModal {
@@ -137,21 +138,21 @@ export class RecordModal {
       const isNew = att.isNew;
 
       card.innerHTML = `
-        <span class="file-type-badge" style="background:var(--surface-2); color:var(--primary); font-size:10px; font-weight:700; padding:3px 6px; border-radius:4px;">${escapeHtml(ext)}</span>
+        <span class="file-type-badge" style="background:var(--surface-2); color:var(--link); font-size:var(--t-s); font-weight:600; padding:3px 8px; border-radius:var(--radius-xs);">${escapeHtml(ext)}</span>
         <div style="flex:1; min-width:0;">
-          <div style="display:flex; align-items:center; gap:6px;">
-            <b style="font-size:12.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(att.file || att.path)}">${escapeHtml(att.file || att.path)}</b>
-            ${isNew ? '<span class="badge" style="font-size:9.5px; background:rgba(16,185,129,0.15); color:#10b981;">Novo</span>' : ""}
-            ${att.isLinked ? '<span class="badge" style="font-size:9.5px; background:rgba(99,102,241,0.15); color:#818cf8;">Vinculado</span>' : ""}
+          <div style="display:flex; align-items:center; gap:8px;">
+            <b style="font-size:var(--t-s); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(att.file || att.path)}">${escapeHtml(att.file || att.path)}</b>
+            ${isNew ? '<span class="badge" style="font-size:var(--t-s); background:var(--surface-2); color:#10b981;">Novo</span>' : ""}
+            ${att.isLinked ? '<span class="badge" style="font-size:var(--t-s); background:var(--surface-2); color:#818cf8;">Vinculado</span>' : ""}
           </div>
           <div style="display:flex; align-items:center; gap:8px; margin-top:4px;">
-            <input type="text" class="form-input form-input-xs att-desc-input" placeholder="Rótulo / Semestre (ex: 2023-1, Portaria, etc.)" value="${escapeHtml(att.description || "")}" style="height:24px; font-size:11.5px; padding:2px 8px; flex:1; max-width:280px;" data-idx="${idx}" />
-            <small style="color:var(--text-muted); font-size:11px;">#${idx + 1}</small>
+            <input type="text" class="form-input form-input-xs att-desc-input" placeholder="Rótulo (ex.: 2023-1, portaria)" value="${escapeHtml(att.description || "")}" style="height:24px; font-size:var(--t-s); padding:2px 8px; flex:1; max-width:280px;" data-idx="${idx}" />
+            <small style="color:var(--text-muted); font-size:var(--t-s);">#${idx + 1}</small>
           </div>
         </div>
-        <div style="display:flex; align-items:center; gap:6px;">
-          ${ext === "PDF" ? `<button type="button" class="btn btn-secondary btn-xs att-pages-btn" title="Usar só algumas páginas como comprovante (ex.: primeira e última)" style="padding:4px 8px;">✂️ Páginas</button>` : ""}
-          <button type="button" class="btn btn-secondary btn-xs att-preview-btn" data-idx="${idx}" title="Visualizar comprovante" style="padding:4px 8px;">👁</button>
+        <div style="display:flex; align-items:center; gap:8px;">
+          ${ext === "PDF" ? `<button type="button" class="btn btn-secondary btn-xs att-pages-btn" title="Usar só algumas páginas como comprovante (ex.: primeira e última)" style="padding:4px 8px;">Páginas</button>` : ""}
+          <button type="button" class="btn btn-secondary btn-xs att-preview-btn" data-idx="${idx}" title="Visualizar comprovante" style="padding:4px 8px;">${icone("eye", 16)}</button>
           <button type="button" class="btn-icon-danger att-remove-btn" data-idx="${idx}" title="Remover este comprovante" style="padding:4px 8px;">&times;</button>
         </div>
       `;
@@ -239,8 +240,8 @@ export class RecordModal {
     if (mappings.length) this.mappings = mappings;
 
     const schema = CATEGORY_SCHEMAS[category];
-    this.titleEl.textContent = `Novo Registro — ${schema?.name || category}`;
-    this.btnSave.textContent = "Salvar Registro";
+    this.titleEl.textContent = `Novo registro (${schema?.name || category})`;
+    this.btnSave.textContent = "Salvar";
 
     this.renderFormFields(schema);
     this.history.load(category);
@@ -320,8 +321,8 @@ export class RecordModal {
     }
 
     const schema = CATEGORY_SCHEMAS[category];
-    this.titleEl.textContent = `Editar Registro #${record.id} — ${schema?.name || category}`;
-    this.btnSave.textContent = "Salvar Alterações";
+    this.titleEl.textContent = `Editar registro #${record.id} (${schema?.name || category})`;
+    this.btnSave.textContent = "Salvar alterações";
 
     this.renderFormFields(schema, record);
     this.history.load(category);
@@ -364,8 +365,8 @@ export class RecordModal {
     }
 
     const schema = CATEGORY_SCHEMAS[category];
-    this.titleEl.textContent = `Duplicar Registro — ${schema?.name || category} (Cópia do #${record.id})`;
-    this.btnSave.textContent = "Salvar como Novo Registro";
+    this.titleEl.textContent = `Duplicar registro #${record.id} (${schema?.name || category})`;
+    this.btnSave.textContent = "Salvar cópia";
 
     this.renderFormFields(schema, record);
     this.history.load(category);
@@ -445,8 +446,8 @@ export class RecordModal {
         // registros antigos guardam o nome do arquivo em "identifier": só mostramos se for um DOI
         const isDoi = /^10\.\d{4,9}\//.test(String(val || "").trim());
         html += `<div class="doi-line"><div class="doi-wrap"><input type="text" id="field-${field.name}" name="${field.name}" class="form-input mono-input" value="${escapeHtml(isDoi ? val : "")}" placeholder="${escapeHtml(field.placeholder || "")}" ${!isDoi && val ? 'data-legacy="1"' : ""} />
-          <button type="button" class="doi-open" title="Abrir em doi.org" tabindex="-1">↗</button></div>
-          <button type="button" class="btn btn-secondary btn-sm doi-resolve" title="Busca os dados do DOI (ou do título) e baixa o PDF de acesso aberto, se houver">⚡ Resolver</button></div>`;
+          <button type="button" class="doi-open" title="Abrir em doi.org" tabindex="-1">${icone("external", 16)}</button></div>
+          <button type="button" class="btn btn-secondary btn-sm doi-resolve" title="Busca os dados do DOI (ou do título) e baixa o PDF de acesso aberto, se houver">Resolver</button></div>`;
       } else if (field.type === "link") {
         html += `<input type="text" inputmode="url" spellcheck="false" autocomplete="off" id="field-${field.name}" name="${field.name}" class="form-input" value="${escapeHtml(val)}" placeholder="${escapeHtml(field.placeholder || "")}" title="Endereço http(s); sem o https:// ele é completado ao salvar" />`;
       } else if (field.type === "suggest") {
@@ -454,7 +455,7 @@ export class RecordModal {
         html += `<input type="text" id="field-${field.name}" name="${field.name}" class="form-input" list="dl-${field.name}" autocomplete="off" value="${escapeHtml(val)}" placeholder="${escapeHtml(field.placeholder || "")}" ${field.required ? "required" : ""} /><datalist id="dl-${field.name}"></datalist>`;
       } else if (field.type === "autores") {
         html += `<textarea id="field-${field.name}" name="${field.name}" class="form-textarea form-autores" rows="2" autocomplete="off" spellcheck="false" placeholder="${escapeHtml(field.placeholder || "")}">${escapeHtml(autoresTexto(val))}</textarea>
-          <small class="form-hint">Separe os nomes com ponto e vírgula. Ao anexar o PDF, os autores são lidos dele.</small>`;
+          <small class="form-hint">Separe os nomes com ponto e vírgula.</small>`;
       } else if (field.type === "textarea") {
         html += `<textarea id="field-${field.name}" name="${field.name}" class="form-textarea" data-history="1" autocomplete="off" placeholder="${escapeHtml(field.placeholder || "")}" ${field.required ? "required" : ""}>${escapeHtml(val)}</textarea>`;
       } else {
@@ -504,7 +505,7 @@ export class RecordModal {
         const h = horasAtuacao({ horas: val("horas"), ano: val("ano"), ano_fim: val("ano_fim"), semestre: val("semestre"), semestre_fim: val("semestre_fim"), semestres_ano: val("semestres_ano"), horas_unidade: val("horas_unidade") });
         hint.textContent = h
           ? `Total: ${h.porSemana ? `${h.porSemana} h/semana × ${SEMANAS_POR_SEMESTRE} = ` : ""}${h.porSemestre} h × ${h.semestres} sem. = ${h.total} h${h.inicio ? ` (${h.inicio === h.fim ? h.inicio : `${h.inicio} a ${h.fim}`}${h.porAno === 1 ? ", uma vez por ano" : ""})` : ""}`
-          : "Informe as horas (do semestre ou da semana, conforme a unidade); o total é calculado pelo período.";
+          : "Informe as horas; o total é calculado pelo período.";
       };
       for (const n of ["horas", "horas_unidade", "ano", "ano_fim", "semestre", "semestre_fim", "semestres_ano"]) {
         const el = document.getElementById(`field-${n}`);
@@ -569,7 +570,7 @@ export class RecordModal {
 
   /**
    * Auxílios do formulário: aviso de registro com título parecido (antes de salvar) e,
-   * em Produções, revista ↔ ISSN a partir das produções já cadastradas.
+   * em Produções, revista ISSN a partir das produções já cadastradas.
    */
   bindFormAssist() {
     this._journalIssn = null; // recarregado a cada abertura: pode haver produções novas
@@ -592,7 +593,7 @@ export class RecordModal {
         if (token !== this._similarToken) return;
         box.hidden = !list.length;
         box.innerHTML = list.length
-          ? `⚠️ Já existe um registro parecido nesta categoria:${list
+          ? `Já existe um registro parecido nesta categoria:${list
               .map((r) => `<div><b>#${r.id}</b> ${escapeHtml(r.titulo)}${r.ano ? ` (${r.ano})` : ""}</div>`)
               .join("")}<small>Confira se não é o mesmo antes de salvar.</small>`
           : "";
@@ -673,7 +674,7 @@ export class RecordModal {
   async handlePickFile() {
     try {
       const pickedFiles = await api.pickFiles({
-        title: "Selecionar Comprovante(s)",
+        title: "Selecionar comprovantes",
         multiple: true,
         extensions: ["pdf", "png", "jpg", "jpeg", "docx", "xlsx"],
       });
@@ -755,9 +756,9 @@ export class RecordModal {
     const other = top && !same && top.prob >= 0.5 ? CATEGORY_SCHEMAS[top.category] : null;
     if (!filled.length && !other) return;
     this.metaPanel.style.display = "block";
-    this.metaPanel.innerHTML = `<div class="meta-card ${other ? "warn" : ""}"><div class="meta-head"><div class="meta-spark">${other ? "🤔" : "✨"}</div>
-      <div class="meta-title"><b>${other ? `Este documento parece ser de “${escapeHtml(other.group)}”` : "Informações lidas do documento"}</b>
-      <span>${other ? `${Math.round(top.prob * 100)}% de confiança (tipo: ${escapeHtml(top.tipo)}). Confira a categoria antes de salvar.` : ""}${filled.length ? ` Preenchido: ${filled.join(", ")} — revise.` : ""}</span></div></div></div>`;
+    this.metaPanel.innerHTML = `<div class="meta-card ${other ? "warn" : ""}"><div class="meta-head">
+      <div class="meta-title"><b>${other ? `Este documento parece ser de "${escapeHtml(other.group)}"` : "Informações lidas do documento"}</b>
+      <span>${other ? `${Math.round(top.prob * 100)}% de confiança (tipo: ${escapeHtml(top.tipo)}). Confira a categoria antes de salvar.` : ""}${filled.length ? ` Preenchido: ${filled.join(", ")}. Revise.` : ""}</span></div></div></div>`;
   }
 
   // ================= Metadados do PDF =================
@@ -774,13 +775,13 @@ export class RecordModal {
   async extractMetadata(path) {
     const token = ++this.metaToken;
     this.metaPanel.style.display = "block";
-    this.metaPanel.innerHTML = `<div class="meta-card loading"><div class="meta-spark">✨</div><div><b>Lendo o PDF…</b><span>procurando DOI e consultando a Crossref</span></div><div class="meta-bar"><i></i></div></div>`;
+    this.metaPanel.innerHTML = `<div class="meta-card loading"><div><b>Lendo o PDF…</b><span>procurando DOI e consultando a Crossref</span></div><div class="meta-bar"><i></i></div></div>`;
     let md;
     try {
       md = await api.extractPdfMetadata(path);
     } catch (err) {
       if (token !== this.metaToken) return;
-      this.metaPanel.innerHTML = `<div class="meta-card warn"><div class="meta-spark">⚠️</div><div><b>Não foi possível ler este PDF</b><span>${escapeHtml(String(err))}</span></div></div>`;
+      this.metaPanel.innerHTML = `<div class="meta-card warn"><div><b>Não foi possível ler este PDF</b><span>${escapeHtml(String(err))}</span></div></div>`;
       return;
     }
     if (token !== this.metaToken || !md) return; // modal fechado ou outro arquivo escolhido
@@ -826,13 +827,13 @@ export class RecordModal {
     return filled;
   }
 
-  /** ⚡ Resolver: DOI (ou título) → metadados + PDF de acesso aberto. */
+  /** Resolver: DOI (ou título) → metadados + PDF de acesso aberto. */
   async resolveDoi() {
     const doiEl = document.getElementById("field-identifier");
     let doi = (doiEl?.value || "").trim();
     const titulo = (document.getElementById("field-titulo")?.value || "").trim();
     if (!doi && titulo.length < 15) {
-      showToast("Digite (ou cole) o DOI — ou o título do trabalho — e clique em Resolver", "info", 3500);
+      showToast("Informe o DOI ou o título do trabalho e clique em Resolver.", "info", 3500);
       doiEl?.focus();
       return;
     }
@@ -841,7 +842,7 @@ export class RecordModal {
     if (btn) btn.disabled = true;
     const loading = (b, t) => {
       this.metaPanel.style.display = "block";
-      this.metaPanel.innerHTML = `<div class="meta-card loading"><div class="meta-spark">⚡</div><div><b>${b}</b><span>${t}</span></div><div class="meta-bar"><i></i></div></div>`;
+      this.metaPanel.innerHTML = `<div class="meta-card loading"><div><b>${b}</b><span>${t}</span></div><div class="meta-bar"><i></i></div></div>`;
     };
     try {
       if (!doi) {
@@ -850,14 +851,14 @@ export class RecordModal {
         if (token !== this.metaToken) return;
         if (!doi) throw "nenhum DOI com esse título na Crossref. Confira o título ou cole o DOI.";
       }
-      loading("Resolvendo o DOI…", "metadados na Crossref · procurando PDF em acesso aberto (OpenAlex)");
+      loading("Resolvendo o DOI…", "Consultando Crossref e OpenAlex");
       const res = await api.resolveDoi(doi, true);
       if (token !== this.metaToken || !res) return;
       this.showDoiResult(res);
     } catch (err) {
       if (token !== this.metaToken) return;
       this.metaPanel.style.display = "block";
-      this.metaPanel.innerHTML = `<div class="meta-card warn"><div class="meta-spark">⚠️</div><div><b>Não foi possível resolver</b><span>${escapeHtml(String(err))}</span></div></div>`;
+      this.metaPanel.innerHTML = `<div class="meta-card warn"><div><b>Não foi possível resolver</b><span>${escapeHtml(String(err))}</span></div></div>`;
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -893,25 +894,24 @@ export class RecordModal {
   pdfBlock() {
     const r = this.doiRes;
     if (!r) return "";
-    const mb = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+    const mb = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
     const ver = { publicada: "versão publicada", aceita: "versão aceita do autor", preprint: "preprint", "?": "versão não informada" };
     const oa = { gold: "acesso aberto (gold)", green: "acesso aberto em repositório (green)", hybrid: "acesso aberto (hybrid)", bronze: "acesso livre na editora (bronze)", diamond: "acesso aberto (diamond)", closed: "sem acesso aberto" }[r.oa_status] || "";
     if (r.pdf_path) {
       const host = (r.pdf_url || "").split("/")[2] || "";
       const folder = document.getElementById("field-folder")?.value || "";
+      const detalhes = [ver[r.pdf_versao], mb(r.pdf_bytes), host].filter(Boolean).map(escapeHtml).join(", ");
       return `<div class="meta-pdf ok">
-          <div class="mp-ico">📄</div>
-          <div class="mp-txt"><b>PDF baixado</b> · ${escapeHtml(ver[r.pdf_versao] || "")} · ${mb(r.pdf_bytes)} · ${escapeHtml(host)}
-            <span>${r.anexado ? `Anexado — será copiado para <code>${escapeHtml(folder)}</code> ao salvar o registro.` : "Este registro já tem comprovante; use o botão para substituí-lo."}</span></div>
+          <div class="mp-txt"><b>PDF baixado</b>${detalhes ? ` (${detalhes})` : ""}
+            <span>${r.anexado ? `Anexado. Será copiado para <code>${escapeHtml(folder)}</code> ao salvar.` : "Este registro já tem comprovante; clique para substituir."}</span></div>
           ${r.anexado ? "" : '<button type="button" class="btn btn-secondary btn-sm" data-meta="usepdf">Usar este PDF</button>'}
         </div>`;
     }
     const first = r.candidatos?.[0];
-    const motivo = r.candidatos?.length ? (r.falhas || []).slice(0, 2).join(" · ") : oa === "sem acesso aberto" || !oa ? "Nenhuma versão em acesso aberto foi encontrada." : "";
+    const motivo = r.candidatos?.length ? (r.falhas || []).slice(0, 2).join("; ") : oa === "sem acesso aberto" || !oa ? "Nenhuma versão em acesso aberto encontrada." : "";
     return `<div class="meta-pdf">
-        <div class="mp-ico">📭</div>
-        <div class="mp-txt"><b>PDF não baixado</b>${oa ? ` · ${escapeHtml(oa)}` : ""}
-          <span>${escapeHtml(motivo || "Não foi possível baixar automaticamente.")} Baixe pelo navegador e arraste o arquivo para cá.</span></div>
+        <div class="mp-txt"><b>PDF não baixado</b>${oa ? `, ${escapeHtml(oa)}` : ""}
+          <span>${escapeHtml(motivo || "Não foi possível baixar automaticamente.")} Baixe pelo navegador e solte o arquivo aqui.</span></div>
         <div class="meta-actions">
           ${first ? '<button type="button" class="btn btn-secondary btn-sm" data-meta="openpdf" title="' + escapeHtml(first.url) + '">Abrir PDF no navegador</button>' : ""}
           <button type="button" class="btn btn-secondary btn-sm" data-meta="opendoi">Página do DOI</button>
@@ -964,30 +964,29 @@ export class RecordModal {
   renderMeta(filled) {
     const md = this.meta;
     const src = md.certificado
-      ? '<span class="meta-src" title="Dados lidos do texto do certificado">📜 Certificado</span>'
+      ? '<span class="meta-src" title="Dados lidos do texto do certificado">Certificado</span>'
       : md.fonte === "crossref"
-        ? '<span class="meta-src ok" title="Dados confirmados na base Crossref pelo DOI">✓ Crossref</span>'
+        ? '<span class="meta-src ok" title="Dados confirmados na base Crossref pelo DOI">Crossref</span>'
         : md.fonte === "openalex"
-          ? '<span class="meta-src ok" title="Dados obtidos no OpenAlex pelo DOI">✓ OpenAlex</span>'
+          ? '<span class="meta-src ok" title="Dados obtidos no OpenAlex pelo DOI">OpenAlex</span>'
           : '<span class="meta-src" title="Dados lidos apenas do arquivo PDF">PDF</span>';
     const row = (k, v) => (v ? `<div class="meta-row"><span>${k}</span><b>${escapeHtml(String(v))}</b></div>` : "");
     const autores = md.autores || [];
     const autTxt = autores.length > 6 ? `${autores.slice(0, 6).join("; ")} … (+${autores.length - 6})` : autores.join("; ");
-    const extras = [md.volume ? `v. ${md.volume}` : "", md.paginas ? `p. ${md.paginas}` : "", md.editora || ""].filter(Boolean).join(" · ");
+    const extras = [md.volume ? `v. ${md.volume}` : "", md.paginas ? `p. ${md.paginas}` : "", md.editora || ""].filter(Boolean).join(", ");
     this.metaPanel.innerHTML = `
       <div class="meta-card">
         <div class="meta-head">
-          <div class="meta-spark">✨</div>
           <div class="meta-title">
             <b>Metadados encontrados</b> ${src}
-            <span>${filled.length ? `Preenchido automaticamente: ${filled.join(", ")} — revise antes de salvar.` : this.mode === "edit" ? "Use os botões para aplicar ao registro." : "Nenhum campo vazio para preencher."}</span>
+            <span>${filled.length ? `Preenchido: ${filled.join(", ")}. Revise antes de salvar.` : this.mode === "edit" ? "Use os botões para aplicar ao registro." : "Nenhum campo vazio para preencher."}</span>
           </div>
           <div class="meta-actions">
             <button type="button" class="btn btn-secondary btn-sm" data-meta="empty" title="Preenche apenas campos vazios">Preencher vazios</button>
             <button type="button" class="btn btn-secondary btn-sm" data-meta="all" title="Substitui os campos pelos dados encontrados">Substituir todos</button>
           </div>
         </div>
-        ${md.duplicata ? `<div class="meta-dup">⚠️ Possível duplicata: <b>#${md.duplicata.id}</b> ${escapeHtml(md.duplicata.titulo)} <i>(${escapeHtml(md.duplicata.motivo)})</i></div>` : ""}
+        ${md.duplicata ? `<div class="meta-dup">Possível duplicata: <b>#${md.duplicata.id}</b> ${escapeHtml(md.duplicata.titulo)} <i>(${escapeHtml(md.duplicata.motivo)})</i></div>` : ""}
         <div class="meta-grid">
           ${row("DOI", md.doi)}
           ${row("Ano", md.ano)}
@@ -999,7 +998,7 @@ export class RecordModal {
           ${autores.length ? `<div class="meta-row full"><span>Autores (${autores.length})</span><b>${escapeHtml(autTxt)}</b></div>` : ""}
         </div>
         ${this.pdfBlock()}
-        ${(md.avisos || []).map((a) => `<div class="meta-warn">ℹ️ ${escapeHtml(a)}</div>`).join("")}
+        ${(md.avisos || []).map((a) => `<div class="meta-warn">${escapeHtml(a)}</div>`).join("")}
       </div>`;
     const on = (k, fn) => this.metaPanel.querySelector(`[data-meta="${k}"]`)?.addEventListener("click", fn);
     on("usepdf", () => {
@@ -1023,7 +1022,7 @@ export class RecordModal {
     const ext = fileName.split(".").pop()?.toUpperCase() || "DOC";
     this.selectedFileName.textContent = fileName;
     this.fileExtBadge.textContent = ext;
-    this.targetSubfolderPath.textContent = `Anexo Atual: ${folderPath || ""}`;
+    this.targetSubfolderPath.textContent = `Anexo atual: ${folderPath || ""}`;
 
     this.btnUnselected.style.display = "none";
     this.btnSelectedCard.style.display = "flex";
@@ -1108,10 +1107,10 @@ export class RecordModal {
       let result;
       if (this.mode === "create") {
         result = await api.createRecord(this.category, data, null, newSourceFiles);
-        showToast("Registro criado com sucesso!", "success");
+        showToast("Registro criado.", "success");
       } else {
         result = await api.updateRecord(this.category, this.currentRecord.id, data, null, newSourceFiles);
-        showToast("Registro atualizado com sucesso!", "success");
+        showToast("Registro atualizado.", "success");
       }
 
       this.close();
@@ -1121,7 +1120,7 @@ export class RecordModal {
       showToast(`Erro ao salvar: ${err}`, "error");
     } finally {
       this.btnSave.disabled = false;
-      this.btnSave.textContent = this.mode === "create" ? "Salvar Registro" : "Salvar Alterações";
+      this.btnSave.textContent = this.mode === "create" ? "Salvar" : "Salvar alterações";
     }
   }
 }

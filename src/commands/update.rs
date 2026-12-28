@@ -11,6 +11,10 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::UpdaterExt;
 
+/// Versão local: a atualização oficial substituiria este app e traria o cadastro de volta.
+const ATUALIZACAO_LIGADA: bool = false;
+const SEM_ATUALIZACAO: &str = "Esta versão local não se atualiza sozinha.";
+
 const REPO: &str = "NEPEM-UFSC/lattes_manager";
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -144,6 +148,9 @@ fn ultima_release() -> Result<GhRelease, String> {
 /// Consulta a última release publicada e diz se há versão nova para este sistema.
 #[tauri::command]
 pub async fn check_update(app: AppHandle) -> Result<UpdateInfo, String> {
+    if !ATUALIZACAO_LIGADA {
+        return Err(SEM_ATUALIZACAO.into());
+    }
     let atual = env!("CARGO_PKG_VERSION").to_string();
     let rel = tauri::async_runtime::spawn_blocking(ultima_release)
         .await
@@ -193,6 +200,9 @@ struct Progresso {
 /// instala e reinicia o app.
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<(), String> {
+    if !ATUALIZACAO_LIGADA {
+        return Err(SEM_ATUALIZACAO.into());
+    }
     let update = app
         .updater()
         .map_err(|e| e.to_string())?
@@ -236,7 +246,7 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
 /// CHANGELOG embutido no executável: as notas da versão aparecem mesmo sem internet.
 const CHANGELOG: &str = include_str!("../../CHANGELOG.md");
 
-/// Seção "## X.Y.Z" do CHANGELOG (sem o título), ou None se não houver.
+/// Seção "## [X.Y.Z] - data" do CHANGELOG (sem o título), ou None se não houver.
 pub fn changelog_section(changelog: &str, versao: &str) -> Option<String> {
     let v = versao.trim().trim_start_matches(['v', 'V']);
     let mut dentro = false;
@@ -246,10 +256,13 @@ pub fn changelog_section(changelog: &str, versao: &str) -> Option<String> {
             if dentro {
                 break;
             }
-            dentro = t.trim() == v;
+            let nome = t.split_whitespace().next().unwrap_or("");
+            dentro = nome.trim_matches(['[', ']']) == v;
             continue;
         }
-        if dentro {
+        // links das versões, no fim do arquivo ("[1.0.0]: https://…")
+        let link = l.starts_with('[') && l.contains("]: ");
+        if dentro && !link {
             linhas.push(l);
         }
     }
@@ -264,6 +277,12 @@ pub fn changelog_section(changelog: &str, versao: &str) -> Option<String> {
 pub fn get_release_notes(versao: Option<String>) -> Option<String> {
     let v = versao.unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
     changelog_section(CHANGELOG, &v)
+}
+
+/// CHANGELOG inteiro, para a tela Sobre.
+#[tauri::command]
+pub fn get_changelog() -> &'static str {
+    CHANGELOG
 }
 
 /// Traz a janela principal para a frente (depois de atualizar, o instalador às vezes a
@@ -284,7 +303,7 @@ mod tests {
 
     #[test]
     fn notas_da_versao() {
-        let cl = "# Hist\n\n## 1.3.0\n\n### Formação\n- A\n- B\n\n## 1.2.0\n\n- C\n";
+        let cl = "# Hist\n\n## [1.3.0] - 2026-11-25\n\n### Formação\n- A\n- B\n\n## [1.2.0] - 2026-11-25\n\n- C\n\n[1.2.0]: https://x\n";
         assert_eq!(
             changelog_section(cl, "v1.3.0").as_deref(),
             Some("### Formação\n- A\n- B")

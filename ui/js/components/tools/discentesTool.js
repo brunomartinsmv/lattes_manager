@@ -9,7 +9,7 @@ const DECISIONS_KEY = "discentes_decisoes";
 const MAX_ROWS = 300;
 
 const fmt = (n) => Number(n || 0).toLocaleString("pt-BR");
-const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "—");
+const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "");
 const key = (prodId, orientId) => `${prodId}:${orientId}`;
 
 async function load(view, st) {
@@ -88,8 +88,8 @@ export function renderDiscentesTool(view) {
   if (!st.report) {
     view.shell(
       "Produção com discentes",
-      "Cruzando os autores das produções com os seus orientados…",
-      `<div class="loading-state" style="display:flex; flex-direction:column; gap:16px; padding:40px 0;"><div class="spinner"></div></div>`
+      "",
+      `<div class="loading-state" style="display:flex; flex-direction:column; gap:16px; padding:48px 0;"><div class="spinner"></div></div>`
     );
     if (!st.loading) load(view, st);
     return;
@@ -128,13 +128,13 @@ export function renderDiscentesTool(view) {
     const why = [
       d.autor && d.autor !== d.aluno ? `no artigo: ${d.autor}` : "",
       d.fora_periodo ? `orientação em ${d.ano_orientacao}` : "",
-    ].filter(Boolean).join(" · ");
+    ].filter(Boolean).join(", ");
     return `<div class="ds-chip ${d.revisar ? "revisar" : ""}">
-      <span><b>${escapeHtml(d.aluno)}</b> · ${escapeHtml(d.nivel || "Orientação")} <span class="ds-conf ${conf === "média" ? "media" : ""}">${conf}</span></span>
+      <span><b>${escapeHtml(d.aluno)}</b>, ${escapeHtml(d.nivel || "Orientação")} <span class="ds-conf ${conf === "média" ? "media" : ""}">${conf}</span></span>
       ${why ? `<span class="ds-why">${escapeHtml(why)}</span>` : ""}
       <span class="ds-acts">
-        ${d.revisar ? `<button type="button" class="btn btn-secondary btn-sm" data-ok="${k}" title="É o meu orientado">✓ É</button>` : ""}
-        <button type="button" class="btn btn-secondary btn-sm" data-no="${k}" title="Não é o meu orientado (descarta esta ligação)">✕ Não é</button>
+        ${d.revisar ? `<button type="button" class="btn btn-secondary btn-sm" data-ok="${k}" title="É o meu orientado">É</button>` : ""}
+        <button type="button" class="btn btn-secondary btn-sm" data-no="${k}" title="Não é o meu orientado (descarta esta ligação)">Não é</button>
       </span>
     </div>`;
   };
@@ -147,12 +147,12 @@ export function renderDiscentesTool(view) {
           <p>${fmt(rep.com_autores)} de ${fmt(rep.total_producoes)} produções têm a lista de autores. ${semAutores ? `Para as outras ${fmt(semAutores)}, atualize pelo XML do Lattes (as importadas antes desta versão não guardavam os autores).` : ""}</p>
         </div>
         <div class="ql-actions">
-          <button type="button" class="btn ${semAutores ? "btn-primary" : "btn-secondary"} btn-sm" id="ds-sync" ${st.syncing ? "disabled" : ""}>${st.syncing ? "Lendo o XML…" : "🔄 Atualizar autores pelo XML"}</button>
+          <button type="button" class="btn ${semAutores ? "btn-primary" : "btn-secondary"} btn-sm" id="ds-sync" ${st.syncing ? "disabled" : ""}>${st.syncing ? "Lendo o XML…" : "Atualizar autores pelo XML"}</button>
         </div>
       </div>
 
       ${rep.orientados === 0
-        ? `<p class="pd-empty">Nenhuma orientação com nome de aluno cadastrada. Importe as orientações do XML do Lattes.</p>`
+        ? `<p class="tl-empty">Nenhuma orientação com nome de aluno cadastrada. Importe as orientações do XML do Lattes.</p>`
         : `
       <div class="ql-tiles">
         <div class="pd-tile good"><b>${fmt(all.length)}</b><span>produções com discentes (${pct(all.length, rep.com_autores)})</span></div>
@@ -175,8 +175,8 @@ export function renderDiscentesTool(view) {
             <option value="">Todos os níveis</option>
             ${niveis.map((n) => `<option ${n === st.nivel ? "selected" : ""}>${escapeHtml(n)}</option>`).join("")}
           </select>
-          ${st.filter === "revisar" ? `<button type="button" class="btn btn-secondary btn-sm" data-filter="todas">✕ Limpar filtro</button>` : ""}
-          <button type="button" class="btn btn-secondary btn-sm" id="ds-xlsx" ${all.length ? "" : "disabled"}>📊 Exportar Excel</button>
+          ${st.filter === "revisar" ? `<button type="button" class="btn btn-secondary btn-sm" data-filter="todas">Limpar filtro</button>` : ""}
+          <button type="button" class="btn btn-secondary btn-sm" id="ds-xlsx" ${all.length ? "" : "disabled"}>Exportar Excel</button>
         </div>
       </div>
 
@@ -185,17 +185,17 @@ export function renderDiscentesTool(view) {
             <thead><tr><th>Produção</th><th>Discentes coautores</th></tr></thead>
             <tbody>${shown.map((p) => `<tr>
               <td><div class="pd-title">${escapeHtml(p.titulo)}</div>
-                <div class="pd-meta">${[p.ano ?? "sem ano", p.tipo, p.journal, p.qualis ? `Qualis ${p.qualis}` : ""].filter(Boolean).map((x) => escapeHtml(String(x))).join(" · ")}</div></td>
+                <div class="pd-meta">${[p.ano ?? "sem ano", p.tipo, p.journal, p.qualis ? `Qualis ${p.qualis}` : ""].filter(Boolean).map((x) => escapeHtml(String(x))).join(", ")}</div></td>
               <td><div class="ds-chips">${p.discentes.map((d) => chip(p, d)).join("")}</div></td>
             </tr>`).join("")}</tbody></table></div>
           ${rows.length > shown.length ? `<p class="pd-more">Mostrando ${shown.length} de ${fmt(rows.length)}.</p>` : ""}`
-        : `<p class="pd-empty">${rep.com_autores ? "Nenhuma produção com discentes nesses filtros." : "Atualize os autores pelo XML para começar."}</p>`}
-      <p class="pd-more">A comparação de nomes é aproximada: "média" quer dizer que o nome bate só pela forma de citação ou em parte, e "orientação em…" avisa quando a produção está longe do período da orientação. Confirme ou descarte esses casos; a escolha fica salva.</p>`}
+        : `<p class="pd-empty">${rep.com_autores ? "Nenhuma produção com discentes nesses filtros. Limpe a busca ou troque o nível." : "Atualize os autores pelo XML para começar."}</p>`}
+      <p class="pd-more">Casos marcados como média ou fora do período precisam de confirmação; a escolha fica salva.</p>`}
     </div>`;
 
   view.shell(
     "Produção com discentes",
-    "Produções que têm seus orientados como coautores, por ano e nível — indicador usado por PPGs, CAPES e CNPq.",
+    "",
     body
   );
 
@@ -215,7 +215,7 @@ export function renderDiscentesTool(view) {
     st.syncing = false;
     if (r) {
       showToast(
-        `Autores atualizados em ${fmt(r.atualizadas)} produção(ões)` + (r.sem_correspondencia ? `; ${fmt(r.sem_correspondencia)} do XML não estão no banco.` : "."),
+        `Autores atualizados em ${fmt(r.atualizadas)} ${r.atualizadas === 1 ? "produção" : "produções"}` + (r.sem_correspondencia ? `; ${fmt(r.sem_correspondencia)} do XML não estão no banco.` : "."),
         "success",
         6000
       );

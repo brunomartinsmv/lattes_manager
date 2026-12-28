@@ -128,7 +128,7 @@ function svgRadar(cl, visiveis, colorOf, modoRadar, fmtPts) {
     });
     const ptsStr = coords.map((p) => p.xy.map((v) => v.toFixed(1)).join(",")).join(" ");
     const dots = coords.map((p) => {
-      const tip = `${x.c.nome} · ${p.ax.name}: ${fmtPts(p.raw)}${p.ax.isEtapa ? " / 10" : ` pts (${Math.round(p.frac * 100)}% do máx.)`}`;
+      const tip = `${x.c.nome}, ${p.ax.name}: ${fmtPts(p.raw)}${p.ax.isEtapa ? " / 10" : ` pts (${Math.round(p.frac * 100)}% do máx.)`}`;
       return `<circle cx="${p.xy[0].toFixed(1)}" cy="${p.xy[1].toFixed(1)}" r="3.8" fill="${col}" stroke="var(--surface-bg)" stroke-width="1.4" data-tip="${escapeHtml(tip)}"/>`;
     }).join("");
     return `<g class="bc-radar-series">
@@ -172,7 +172,7 @@ function svgEmpilhado(cl, visiveis, fmtPts) {
       if (v <= 0) return "";
       const w = (v / maxTot) * chartW;
       const col = TOPIC_COLORS[ti % TOPIC_COLORS.length];
-      const tip = `${x.c.nome} · ${t.name}: ${fmtPts(v)} pts`;
+      const tip = `${x.c.nome}, ${t.name}: ${fmtPts(v)} pts`;
       const rect = `<rect x="${curX.toFixed(1)}" y="${y}" width="${Math.max(1.5, w).toFixed(1)}" height="18" rx="2" fill="${col}" data-tip="${escapeHtml(tip)}"/>`;
       curX += w;
       return rect;
@@ -225,12 +225,12 @@ function svgEtapasOuRanking(cl, visiveis, colorOf, fmtPts) {
         const bx = gx + ii * barW;
         const by = padT + plotH - h;
         const col = TOPIC_COLORS[ii % TOPIC_COLORS.length];
-        const tip = `${x.c.nome} · ${it.nome} (peso ${it.peso}%): ${fmtPts(val)}`;
+        const tip = `${x.c.nome}, ${it.nome} (peso ${it.peso}%): ${fmtPts(val)}`;
         return `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${Math.max(3, barW - 2).toFixed(1)}" height="${Math.max(1, h).toFixed(1)}" rx="2" fill="${col}" data-tip="${escapeHtml(tip)}"/>`;
       }).join("");
       const fx = padL + ci * groupW + groupW / 2;
       const fy = padT + plotH - (Math.min(10, Math.max(0, x.final)) / 10) * plotH;
-      const diamond = `<polygon points="${fx},${fy - 5} ${fx + 5},${fy} ${fx},${fy + 5} ${fx - 5},${fy}" fill="#ffffff" stroke="#0f172a" stroke-width="1.6" data-tip="${escapeHtml(`${x.c.nome} · Nota final: ${fmtPts(x.final)}`)}"/>`;
+      const diamond = `<polygon points="${fx},${fy - 5} ${fx + 5},${fy} ${fx},${fy + 5} ${fx - 5},${fy}" fill="#ffffff" stroke="#0f172a" stroke-width="1.6" data-tip="${escapeHtml(`${x.c.nome}, nota final: ${fmtPts(x.final)}`)}"/>`;
       const lbl = `<text x="${fx.toFixed(1)}" y="${H - padB + 16}" text-anchor="middle" class="bc-axis-lbl">${escapeHtml(shortName(x.c.nome, 13))}</text>
         <text x="${fx.toFixed(1)}" y="${H - padB + 30}" text-anchor="middle" class="bc-bar-val">${fmtPts(x.final)}</text>`;
       return bars + diamond + lbl;
@@ -254,7 +254,7 @@ function svgEtapasOuRanking(cl, visiveis, colorOf, fmtPts) {
     const y = 20 + idx * rowH + rowH / 2;
     const col = colorOf.get(x.c.id);
     const xEnd = padLeft + (x.l.total / maxPts) * usableW;
-    const tip = `${x.pos}º ${x.c.nome} · Total: ${fmtPts(x.l.total)} pts${x.l.nota != null ? ` (Nota ${fmtPts(x.l.nota)})` : ""}`;
+    const tip = `${x.pos}º ${x.c.nome}, total: ${fmtPts(x.l.total)} pts${x.l.nota != null ? ` (nota ${fmtPts(x.l.nota)})` : ""}`;
     return `<g>
       <text x="${padLeft - 8}" y="${y + 4}" text-anchor="end" class="bc-bar-lbl">${x.pos}º ${escapeHtml(shortName(x.c.nome, 15))}</text>
       <line x1="${padLeft}" y1="${y}" x2="${xEnd.toFixed(1)}" y2="${y}" stroke="${col}" stroke-width="3" stroke-linecap="round"/>
@@ -311,7 +311,7 @@ function svgQualisOuDispersao(proc, visiveis, colorOf, fmtPts) {
         const v = b[band.key];
         if (!v) return "";
         const w = (v / maxProd) * chartW;
-        const tip = `${x.c.nome} · Qualis ${band.label}: ${v} produção(ões)`;
+        const tip = `${x.c.nome}, Qualis ${band.label}: ${v} ${v === 1 ? "produção" : "produções"}`;
         const r = `<rect x="${curX.toFixed(1)}" y="${y}" width="${Math.max(2, w).toFixed(1)}" height="18" rx="2" fill="${band.color}" data-tip="${escapeHtml(tip)}"/>`;
         curX += w;
         return r;
@@ -349,7 +349,7 @@ function svgQualisOuDispersao(proc, visiveis, colorOf, fmtPts) {
     const cx = padL + (d.nRegs / maxX) * plotW;
     const cy = padT + plotH - (d.total / maxY) * plotH;
     const col = colorOf.get(d.x.c.id);
-    const tip = `${d.x.c.nome} · ${d.nRegs} registros · ${fmtPts(d.total)} pts`;
+    const tip = `${d.x.c.nome}, ${d.nRegs} registros, ${fmtPts(d.total)} pts`;
     return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="7" fill="${col}" fill-opacity="0.85" stroke="var(--surface-bg)" stroke-width="1.5" data-tip="${escapeHtml(tip)}"/>
       <text x="${cx.toFixed(1)}" y="${(cy - 10).toFixed(1)}" text-anchor="middle" class="bc-axis-lbl">${escapeHtml(shortName(d.x.c.nome, 12))}</text>`;
   }).join("");
@@ -366,11 +366,11 @@ function svgQualisOuDispersao(proc, visiveis, colorOf, fmtPts) {
 export function abaGraficos(st, proc, { classificar, fmtPts }) {
   const nCand = proc.candidatos.length;
   if (!nCand) {
-    return `<div class="bc-empty"><p>Nenhum candidato ainda.</p><button type="button" class="btn btn-primary" data-bc-tab="candidatos">📥 Importar candidatos</button></div>`;
+    return `<div class="bc-empty"><p>Nenhum candidato ainda.</p><button type="button" class="btn btn-primary" data-bc-tab="candidatos">Importar candidatos</button></div>`;
   }
   const cl = classificar(st, proc);
   if (!cl.barema) {
-    return `<div class="bc-empty"><p>Escolha um barema na aba Processo para gerar os gráficos comparativos.</p><button type="button" class="btn btn-primary" data-bc-tab="processo">📋 Ir para Processo</button></div>`;
+    return `<div class="bc-empty"><p>Escolha um barema na aba Processo para gerar os gráficos comparativos.</p><button type="button" class="btn btn-primary" data-bc-tab="processo">Ir para Processo</button></div>`;
   }
   const validos = cl.final.filter((x) => !x.c.ausente && !x.l.carregando);
   if (!validos.length) {
@@ -414,7 +414,7 @@ export function abaGraficos(st, proc, { classificar, fmtPts }) {
     <div class="bc-charts-grid">
       <div class="card bc-chart-card">
         <div class="card-h">
-          <div><h3>🕸️ Radar por tópico do barema</h3><span class="bc-chart-sub">valores normalizados pelo maior desempenho em cada eixo</span></div>
+          <div><h3>Radar por tópico do barema</h3><span class="bc-chart-sub">valores normalizados pelo maior desempenho em cada eixo</span></div>
           ${radarToggle}
         </div>
         <div class="bc-chart-box">${svgRadar(cl, listaExibida, colorOf, st.grafRadarModo, fmtPts)}</div>
@@ -422,21 +422,21 @@ export function abaGraficos(st, proc, { classificar, fmtPts }) {
 
       <div class="card bc-chart-card">
         <div class="card-h">
-          <div><h3>📊 Composição da pontuação</h3><span class="bc-chart-sub">contribuição de cada tópico do barema no total</span></div>
+          <div><h3>Composição da pontuação</h3><span class="bc-chart-sub">contribuição de cada tópico do barema no total</span></div>
         </div>
         <div class="bc-chart-box">${svgEmpilhado(cl, listaExibida, fmtPts)}</div>
       </div>
 
       <div class="card bc-chart-card">
         <div class="card-h">
-          <div><h3>🎯 ${titulo3}</h3><span class="bc-chart-sub">${sub3}</span></div>
+          <div><h3>${titulo3}</h3><span class="bc-chart-sub">${sub3}</span></div>
         </div>
         <div class="bc-chart-box">${svgEtapasOuRanking(cl, listaExibida, colorOf, fmtPts)}</div>
       </div>
 
       <div class="card bc-chart-card">
         <div class="card-h">
-          <div><h3>📚 Perfil Qualis das produções</h3><span class="bc-chart-sub">distribuição por estrato no período do processo</span></div>
+          <div><h3>Perfil Qualis das produções</h3><span class="bc-chart-sub">distribuição por estrato no período do processo</span></div>
         </div>
         <div class="bc-chart-box">${svgQualisOuDispersao(proc, listaExibida, colorOf, fmtPts)}</div>
       </div>

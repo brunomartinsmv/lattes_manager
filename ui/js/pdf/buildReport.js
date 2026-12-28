@@ -31,60 +31,12 @@ const hex = (h) => {
   const n = parseInt(h.slice(1), 16);
   return PDFLib.rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 };
-const mix = (a, b, t) => {
-  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
-  const ch = (s) => Math.round((((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t));
-  return PDFLib.rgb(ch(16) / 255, ch(8) / 255, ch(0) / 255);
-};
-const shade = (h, t) => {
-  const n = parseInt(h.slice(1), 16), d = 0x0f172a;
-  const ch = (sh) => Math.round(((n >> sh) & 255) * (1 - t) + ((d >> sh) & 255) * t);
-  return "#" + [16, 8, 0].map((sh) => ch(sh).toString(16).padStart(2, "0")).join("");
-};
-/** Cor `h` clareada em direção ao branco (t = 0 → igual, 1 → branco). */
-const tint = (h, t) => {
-  const n = parseInt(h.slice(1), 16);
-  const ch = (sh) => Math.round(((n >> sh) & 255) * (1 - t) + 255 * t);
-  return "#" + [16, 8, 0].map((sh) => ch(sh).toString(16).padStart(2, "0")).join("");
-};
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const pad2 = (n) => String(n).padStart(2, "0");
 
-export const CATEGORY_EMOJIS = {
-  producoes: "📄",
-  "produções": "📄",
-  "produção": "📄",
-  "produções intelectuais": "📄",
-  ensino: "👨‍🏫",
-  orientacoes: "🧑‍🎓",
-  "orientações": "🧑‍🎓",
-  bancas: "⚖️",
-  projetos: "🔬",
-  patentes: "💡",
-  "patentes e registros": "💡",
-  inovacao: "🚀",
-  "inovação": "🚀",
-  eventos: "🎙️",
-  "participação em eventos": "🎙️",
-  atuacao: "💼",
-  "atuação": "💼",
-  "atuação profissional": "💼",
-  formacao: "🎓",
-  "formação": "🎓",
-  "formação acadêmica": "🎓",
-  gerais: "👤",
-  "dados gerais": "👤",
-};
-
-export function getCategoryEmoji(nameOrKey) {
-  const k = String(nameOrKey || "").trim().toLowerCase();
-  if (CATEGORY_EMOJIS[k]) return CATEGORY_EMOJIS[k];
-  for (const [cat, emoji] of Object.entries(CATEGORY_EMOJIS)) {
-    if (k.includes(cat)) return emoji;
-  }
-  return "📑";
-}
+/** Separa nomes de citação colados ("SILVA, A.;SILVA, A. B."). */
+const espacaNomes = (s) => String(s ?? "").replace(/;(?=\p{Lu})/gu, "; ");
 
 /**
  * @param {object} cfg
@@ -94,7 +46,7 @@ export function getCategoryEmoji(nameOrKey) {
  *  - firstPageOnly: anexa só a 1ª página de cada comprovante
  *  - qr: adiciona no fim uma seção com QR codes dos itens que têm link (`item.url`); qrCols: colunas da grade
  *  - design: id do tema (ver themes.js; padrão "moderno")
- *  - sample: prévia do design (itens sem comprovante aparecem com página fictícia)
+ *  - sample: prévia do design (não lê os anexos; conta uma página por arquivo para numerar)
  *  - curriculo: só o currículo, sem comprovantes (sem selos "sem comprovante", textos de capa e
  *    sumário de currículo e itens com mais linhas); usado pela ferramenta "Formatar currículo (RTF)"
  *  - version, onProgress({ done, total, label })
@@ -124,8 +76,14 @@ export async function buildReport(cfg) {
   const ellipsize = (s, font, size, maxW) => {
     s = safe(String(s || ""), font);
     if (font.widthOfTextAtSize(s, size) <= maxW) return s;
-    while (s.length > 1 && font.widthOfTextAtSize(s + "…", size) > maxW) s = s.slice(0, -1);
-    return s.trimEnd() + "…";
+    // maior começo que cabe com as reticências (busca binária)
+    let a = 1, b = s.length - 1;
+    while (a < b) {
+      const m = Math.ceil((a + b) / 2);
+      if (font.widthOfTextAtSize(s.slice(0, m) + "…", size) <= maxW) a = m;
+      else b = m - 1;
+    }
+    return s.slice(0, a).trimEnd() + "…";
   };
   const rrect = (page, x, yTop, w, h, r, opts) => {
     r = Math.min(r * T.round, w / 2, h / 2);
@@ -134,12 +92,6 @@ export async function buildReport(cfg) {
       { x, y: yTop, ...opts }
     );
   };
-  const gradient = (page, x, y, w, h, from, to, steps = 90) => {
-    if (T.flat) return page.drawRectangle({ x, y, width: w, height: h, color: hex(from) });
-    const sw = w / steps;
-    for (let i = 0; i < steps; i++) page.drawRectangle({ x: x + i * sw, y, width: sw + 0.6, height: h, color: mix(from, to, i / (steps - 1)) });
-  };
-
   // ---------- navegação: links internos e marcadores ----------
   const ctx = doc.context;
   const { PDFName, PDFArray, PDFHexString, PDFString } = PDFLib;
@@ -179,7 +131,6 @@ export async function buildReport(cfg) {
     hline(p, x1, x2, y, 1.3, color);
     hline(p, x1, x2, y - 3.2, 0.45, color);
   };
-  const diamond = (p, cx, cy, r, color) => p.drawSvgPath(`M 0 ${-r} L ${r} 0 L 0 ${r} L ${-r} 0 Z`, { x: cx, y: cy, color: hex(color) });
   const findRow = (rows, re) => rows.find(([k]) => re.test(k));
 
   let logo = null;
@@ -194,36 +145,10 @@ export async function buildReport(cfg) {
     } catch { }
   }
 
-  // Pre-renderização e embutimento de emojis em alta resolução via Canvas
-  const emojiCache = new Map();
-  async function embedEmoji(emoji, size = 128) {
-    if (!emoji || !T.emoji) return null;
-    if (emojiCache.has(emoji)) return emojiCache.get(emoji);
-    try {
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext("2d");
-      ctx.clearRect(0, 0, size, size);
-      ctx.font = `${Math.round(size * 0.72)}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(emoji, size / 2, size / 2 + size * 0.05);
-      const blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
-      const arrayBuf = await blob.arrayBuffer();
-      const embedded = await doc.embedPng(new Uint8Array(arrayBuf));
-      emojiCache.set(emoji, embedded);
-      return embedded;
-    } catch (e) {
-      console.warn("Falha ao gerar emoji canvas:", emoji, e);
-      return null;
-    }
-  }
-
   // cópia das seções com as cores do tema (sem alterar as do chamador)
   const sections = cfg.sections
     .filter((s) => s.items.length)
-    .map((s, i) => ({ ...s, color: T.sectionColor ? T.sectionColor(i, s.color) : s.color }));
+    .map((s) => ({ ...s, items: s.items.map((it) => ({ ...it })), color: T.sectionColor }));
   for (const s of sections) {
     const t = {};
     for (const it of s.items) t[it.tipo || "Sem tipo"] = (t[it.tipo || "Sem tipo"] || 0) + 1;
@@ -253,188 +178,17 @@ export async function buildReport(cfg) {
   const totalFiles = sections.reduce((a, s) => a + s.items.filter((i) => i.path).length, 0);
   // comprovante = arquivo anexado ou link (URL/DOI): o link também comprova o item
   const temComp = (i) => Boolean(i.path || i.url);
-  const totalSemComp = sections.reduce((a, s) => a + s.items.filter((i) => !temComp(i)).length, 0);
+  // itens declarados pela própria pessoa (endereço, idiomas...) vêm com `pede: false`
+  const falta = (i) => !temComp(i) && i.pede !== false;
+  const totalSemComp = sections.reduce((a, s) => a + s.items.filter(falta).length, 0);
   let done = 0;
+  let incorporados = 0; // arquivos que entraram no PDF
   const progress = (label) => cfg.onProgress && cfg.onProgress({ done, total: Math.max(1, totalFiles), label });
 
   // =====================================================================
   // 1. CAPA
   // =====================================================================
-  if (T.cover !== "moderno") await drawThemedCover();
-  else {
-    const p = doc.addPage(A4);
-    const [W, H] = A4;
-    const bandH = 430;
-    gradient(p, 0, H - bandH, W, bandH, C.indigo, C.cyan);
-
-    // Formas decorativas modernas e suaves
-    p.drawCircle({ x: W - 30, y: H - 50, size: 190, color: hex(C.white), opacity: 0.06 });
-    p.drawCircle({ x: W - 140, y: H - 320, size: 100, color: hex(C.white), opacity: 0.05 });
-    p.drawCircle({ x: 30, y: H - bandH + 160, size: 140, color: hex(C.violet), opacity: 0.20 });
-    for (let i = 0; i < 11; i++) {
-      p.drawLine({
-        start: { x: W - 280 + i * 26, y: H - bandH },
-        end: { x: W + i * 26, y: H - bandH + 280 },
-        thickness: 0.6,
-        color: hex(C.white),
-        opacity: 0.07,
-      });
-    }
-
-    // Header com Logo ampliado e identidade visual moderna (sem caixa ao redor)
-    const logoSize = 92;
-    const logoTop = H - 42;
-
-    if (logo) {
-      const d = logo.scaleToFit(logoSize, logoSize);
-      p.drawImage(logo, {
-        x: M,
-        y: logoTop - d.height,
-        width: d.width,
-        height: d.height,
-      });
-    }
-
-    // Branding ao lado do logo
-    const brandX = M + logoSize + 18;
-    rrect(p, brandX, logoTop - 6, 120, 18, 9, { color: hex(C.white), opacity: 0.20 });
-    text(p, "LATTES MANAGER", brandX + 11, logoTop - 18.5, { font: F.bold, size: 8.5, color: C.white });
-    text(p, CV ? "Curriculum Vitae" : "Dossiê Consolidado de Comprovantes", brandX, logoTop - 44, { font: F.semi, size: 11.5, color: C.white, opacity: 0.95 });
-    text(p, `Emitido em ${today}`, brandX, logoTop - 62, { font: F.reg, size: 9, color: C.white, opacity: 0.82 });
-
-    // Foto 3×4 em moldura com sombra suave à direita
-    const PH_W = 126, PH_H = PH_W / PHOTO_ASPECT, PH_PAD = 4;
-    let textW = W - 2 * M;
-    if (photo) {
-      const fx = W - M - PH_W, fTop = H - 155;
-      rrect(p, fx + 3, fTop - 4, PH_W, PH_H, 12, { color: hex(C.ink), opacity: 0.25 });
-      rrect(p, fx, fTop, PH_W, PH_H, 12, { color: hex(C.white) });
-      p.drawImage(photo, { x: fx + PH_PAD, y: fTop - PH_H + PH_PAD, width: PH_W - 2 * PH_PAD, height: PH_H - 2 * PH_PAD });
-      textW -= PH_W + 28;
-    }
-
-    // Badge de identificação superior (espaçamento corrigido sem sobreposição)
-    const badgeTop = H - 152;
-    rrect(p, M, badgeTop, 185, 20, 10, { color: hex(C.white), opacity: 0.18 });
-    text(p, CV ? "CURRÍCULO LATTES" : "DOCUMENTAÇÃO COMPROBATÓRIA", M + 12, badgeTop - 14, { font: F.bold, size: 8.5, color: C.white, opacity: 0.95 });
-
-    // Título e dados principais com emoji da classe em tamanho grande
-    let y = H - 212;
-    const mainCatEmoji = sections.length === 1 ? getCategoryEmoji(sections[0].key || sections[0].name) : getCategoryEmoji(cfg.title || "producoes");
-    const mainEmImg = await embedEmoji(mainCatEmoji, 128);
-
-    const titleSize = photo ? 24 : 28;
-    let titleX = M;
-    let availTitleW = textW;
-    if (mainEmImg) {
-      const emSize = 42;
-      p.drawImage(mainEmImg, { x: M, y: y - 10, width: emSize, height: emSize });
-      titleX = M + emSize + 12;
-      availTitleW -= emSize + 12;
-    }
-
-    for (const line of wrap(cfg.title || "Comprovantes do Currículo Lattes", F.bold, titleSize, availTitleW).slice(0, 3)) {
-      text(p, line, titleX, y, { font: F.bold, size: titleSize, color: C.white });
-      y -= titleSize + 6;
-    }
-    y -= 14;
-
-    const authorName = cfg.profile.nome || "";
-    if (authorName) {
-      const nameLines = wrap(authorName, F.bold, 20, textW).slice(0, 2);
-      nameLines.forEach((line, i) => text(p, line, M, y - i * 24, { font: F.bold, size: 20, color: C.white }));
-      y -= Math.max(0, nameLines.length - 1) * 24 + 18;
-    }
-
-    if (cfg.subtitle) {
-      const isPreview = /pré-visualização|preview/i.test(cfg.subtitle);
-      if (isPreview) {
-        const subW = width("Pré-visualização", F.semi, 10) + 36;
-        rrect(p, M, y + 2, subW, 20, 10, { color: hex(C.white), opacity: 0.22 });
-        p.drawCircle({ x: M + 11, y: y - 8, size: 3.5, color: hex(C.warn) });
-        text(p, "Pré-visualização", M + 20, y - 11.5, { font: F.semi, size: 10, color: C.white });
-      } else {
-        text(p, ellipsize(cfg.subtitle, F.reg, 11, textW), M, y - 10, { size: 11, color: C.white, opacity: 0.88 });
-      }
-    }
-
-    // Cartão de identificação executivo
-    const totalWithoutFile = totalSemComp;
-    const contentLabel = totalWithoutFile > 0 && !CV
-      ? `${docs(totalItems)} · ${totalWithoutFile} sem comprovante`
-      : docs(totalItems);
-    const rows = [
-      ...(cfg.profile.rows || []),
-      ...(score
-        ? [
-          ["Barema", score.barema],
-          ["Pontuação", `${fmtPts(score.totalCapped)} pts${scorePct != null ? ` · meta ${fmtPts(score.goal)} pts (${scorePct}%)` : ""}`],
-        ]
-        : []),
-      ["Período", cfg.periodLabel],
-      ["Conteúdo", contentLabel],
-    ].filter((r) => r[1]);
-
-    const fullW = W - 2 * M - 44;
-    const colW = (fullW - 18) / 2;
-    const twoCol = rows.length > 5;
-    const fs = twoCol ? 10 : 10.5;
-    const cells = [];
-    let col = 0, line = 0;
-    for (const [k, v] of rows) {
-      const wide = !twoCol || width(v, F.reg, fs) > colW;
-      if (wide && col === 1) { col = 0; line++; }
-      cells.push({ k, v, x: M + 22 + (wide ? 0 : col * (colW + 18)), line, w: wide ? fullW : colW });
-      if (wide || col === 1) { col = 0; line++; } else col = 1;
-    }
-    const nLines = col === 1 ? line + 1 : line;
-    const rowH = twoCol ? 28 : 31;
-    const cardTop = H - bandH - 28;
-    const cardH = 34 + nLines * rowH;
-
-    // Sombra suave do cartão
-    rrect(p, M + 1, cardTop - 2, W - 2 * M, cardH, 14, { color: hex(C.ink), opacity: 0.05 });
-    rrect(p, M, cardTop, W - 2 * M, cardH, 14, { color: hex(C.white), borderColor: hex(C.line), borderWidth: 1 });
-    // Faixa vertical de destaque
-    p.drawRectangle({ x: M, y: cardTop - cardH + 14, width: 4.5, height: cardH - 28, color: hex(C.indigo) });
-
-    text(p, "RESUMO DE IDENTIFICAÇÃO E ESCOPO", M + 22, cardTop - 18, { font: F.bold, size: 8, color: C.faint });
-    p.drawLine({ start: { x: M + 20, y: cardTop - 24 }, end: { x: W - M - 20, y: cardTop - 24 }, thickness: 0.6, color: hex(C.line), opacity: 0.8 });
-
-    for (const c of cells) {
-      const ry = cardTop - 42 - c.line * rowH;
-      text(p, c.k.toUpperCase(), c.x, ry + 10, { font: F.semi, size: 7.5, color: C.faint });
-      text(p, ellipsize(c.v, F.reg, fs, c.w), c.x, ry - 3, { size: fs, color: C.ink });
-    }
-
-    // Chips das seções incluídas com emojis das classes
-    let cx = M, cy = cardTop - cardH - 26;
-    text(p, "SEÇÕES INCLUÍDAS NESTE RELATÓRIO", M, cy + 8, { font: F.bold, size: 7.5, color: C.faint });
-    cy -= 12;
-    for (const s of sections) {
-      const secEmoji = getCategoryEmoji(s.key || s.name);
-      const chipEmImg = await embedEmoji(secEmoji, 64);
-      const label = `${s.name}  ${s.items.length}`;
-      const w = width(label, F.semi, 9) + (chipEmImg ? 34 : 24);
-      if (cx + w > W - M) { cx = M; cy -= 26; }
-      if (cy < FOOT_H + 34) break;
-      rrect(p, cx, cy, w, 21, 10.5, { color: hex(s.color), opacity: 0.12 });
-      if (chipEmImg) {
-        p.drawImage(chipEmImg, { x: cx + 7, y: cy - 16, width: 12, height: 12 });
-        text(p, label, cx + 22, cy - 14, { font: F.semi, size: 9, color: C.ink });
-      } else {
-        p.drawCircle({ x: cx + 10, y: cy - 10.5, size: 3.5, color: hex(s.color) });
-        text(p, label, cx + 18, cy - 14, { font: F.semi, size: 9, color: C.ink });
-      }
-      chipLinks.push({ page: p, rect: [cx, cy - 21, cx + w, cy], s });
-      cx += w + 8;
-    }
-
-    // Rodapé institucional da capa
-    p.drawLine({ start: { x: M, y: FOOT_H + 22 }, end: { x: W - M, y: FOOT_H + 22 }, thickness: 0.6, color: hex(C.line), opacity: 0.6 });
-    text(p, "Lattes Manager · Sistema de Gestão e Comprovação do Currículo Lattes", M, FOOT_H + 10, { font: F.reg, size: 8, color: C.faint });
-    text(p, "Documento gerado eletronicamente", W - M - 142, FOOT_H + 10, { font: F.reg, size: 8, color: C.faint });
-  }
+  await drawThemedCover();
 
   // =====================================================================
   // 2. RESUMO DO CV
@@ -491,7 +245,7 @@ export async function buildReport(cfg) {
       p = doc.addPage(A4);
       text(p, "Quadro de pontuação", M, H - 50, { font: F.bold, size: 11, color: C.ink });
       text(p, "continuação", M + width("Quadro de pontuação", F.bold, 11) + 8, H - 50, { size: 9, color: C.faint });
-      p.drawRectangle({ x: M, y: H - 60, width: 40, height: 2, color: hex(C.indigo) });
+      hline(p, M, W - M, H - 60, 0.8);
       y = H - 82;
     };
     const ensure = (h) => {
@@ -504,20 +258,10 @@ export async function buildReport(cfg) {
       y -= sub ? 30 : 20;
     };
     const right = (pg, s, xr, yy, o = {}) => text(pg, s, xr - width(s, o.font || F.reg, o.size || 9), yy, o);
-    const check = (pg, x, yy, size, color) =>
-      pg.drawSvgPath(`M 0 ${size * 0.55} L ${size * 0.38} ${size * 0.9} L ${size} ${size * 0.12}`, {
-        x,
-        y: yy + size,
-        borderColor: hex(color),
-        borderWidth: size * 0.22,
-        borderLineCap: PDFLib.LineCapStyle.Round,
-      });
-
     // ---------- cartão de destaque ----------
     const heroH = 128;
-    gradient(p, M, y - heroH, CW, heroH, C.indigo, C.violet, 70);
-    p.drawCircle({ x: M + CW - 40, y: y - 10, size: 90, color: hex(C.white), opacity: 0.06 });
-    text(p, scoreRn ? "PONTUAÇÃO FINAL · TABELA 4 DA RN 114/2017/CUN" : "PONTUAÇÃO TOTAL (COM TETOS)", M + 24, y - 28, { font: F.bold, size: 8, color: C.white, opacity: 0.8 });
+    p.drawRectangle({ x: M, y: y - heroH, width: CW, height: heroH, color: hex(C.indigo) });
+    text(p, scoreRn ? "Pontuação final, Tabela 4 da RN 114/2017/CUN" : "Pontuação total, com tetos", M + 24, y - 28, { font: F.semi, size: 9.5, color: C.white, opacity: 0.8 });
     const big = fmtPts(total);
     text(p, big, M + 24, y - 72, { font: F.bold, size: 42, color: C.white });
     text(p, "pts", M + 24 + width(big, F.bold, 42) + 6, y - 72, { font: F.semi, size: 15, color: C.white, opacity: 0.85 });
@@ -525,42 +269,15 @@ export async function buildReport(cfg) {
     text(p, goalTxt, M + 24, y - 94, { size: 10, color: C.white, opacity: 0.92 });
     let infoX = M + 24;
     if (reached) {
-      const lbl = "META ATINGIDA";
-      const pw = width(lbl, F.bold, 8) + 30;
-      rrect(p, infoX, y - 103, pw, 17, 8.5, { color: hex(C.white) });
-      check(p, infoX + 8, y - 116, 8, GOOD);
-      text(p, lbl, infoX + 21, y - 115, { font: F.bold, size: 8, color: GOOD });
-      infoX += pw + 10;
+      text(p, "Meta atingida", infoX, y - 115, { font: F.bold, size: 9, color: C.white });
+      infoX += width("Meta atingida", F.bold, 9) + 14;
     } else if (goal > 0) {
-      const lbl = `FALTAM ${fmtPts(goal - total)} PTS`;
-      const pw = width(lbl, F.bold, 8) + 18;
-      rrect(p, infoX, y - 103, pw, 17, 8.5, { color: hex(C.white), opacity: 0.22 });
-      text(p, lbl, infoX + 9, y - 115, { font: F.bold, size: 8, color: C.white });
-      infoX += pw + 10;
+      const lbl = `Faltam ${fmtPts(goal - total)} pts`;
+      text(p, lbl, infoX, y - 115, { font: F.bold, size: 9, color: C.white });
+      infoX += width(lbl, F.bold, 9) + 14;
     }
     if (raw > total + 1e-9) text(p, `Bruto sem tetos: ${fmtPts(raw)} pts`, infoX, y - 115, { size: 8.5, color: C.white, opacity: 0.8 });
 
-    // medidor circular da meta
-    if (goal > 0) {
-      const cx = M + CW - 78, cy = y - heroH / 2, r = 40, th = 10;
-      p.drawCircle({ x: cx, y: cy, size: r, borderColor: hex(C.white), borderWidth: th, borderOpacity: 0.2 });
-      const frac = Math.min(1, total / goal);
-      if (frac >= 0.999) {
-        p.drawCircle({ x: cx, y: cy, size: r, borderColor: hex(C.white), borderWidth: th });
-      } else if (frac > 0) {
-        // arco em polilinha a partir do topo, sentido horário (coordenadas SVG: y para baixo)
-        const n = Math.max(8, Math.round(frac * 90));
-        let d = `M 0 ${-r}`;
-        for (let i = 1; i <= n; i++) {
-          const a = (i / n) * frac * Math.PI * 2;
-          d += ` L ${(r * Math.sin(a)).toFixed(2)} ${(-r * Math.cos(a)).toFixed(2)}`;
-        }
-        p.drawSvgPath(d, { x: cx, y: cy, borderColor: hex(C.white), borderWidth: th, borderLineCap: PDFLib.LineCapStyle.Round });
-      }
-      const pctTxt = `${scorePct}%`;
-      text(p, pctTxt, cx - width(pctTxt, F.bold, 16) / 2, cy - 2, { font: F.bold, size: 16, color: C.white });
-      text(p, "da meta", cx - width("da meta", F.reg, 7.5) / 2, cy - 13, { size: 7.5, color: C.white, opacity: 0.85 });
-    }
     y -= heroH + 14;
 
     // ---------- indicadores ----------
@@ -573,7 +290,7 @@ export async function buildReport(cfg) {
         ["Itens pontuados", String(nItens)],
         ["Ensino (Tabela 1)", `${fmtPts(rnc.ensino)} pts`],
         ["Pesquisa/Ext. (Tab. 2)", `${fmtPts(rnc.pesquisa)} pts`],
-        [`Ensino ≥ ${fmtPts(rnc.ensinoMin)}`, rnc.ensinoOk ? "Atendido" : "Não atendido"],
+        [`Mínimo de ensino: ${fmtPts(rnc.ensinoMin)}`, rnc.ensinoOk ? "Atendido" : "Não atendido"],
       ]
       : [
         ["Itens pontuados", String(nItens)],
@@ -585,15 +302,16 @@ export async function buildReport(cfg) {
     tiles.forEach(([k, v], i) => {
       const x = M + i * (tw + 10);
       rrect(p, x, y, tw, th2, 10, { color: hex(C.white), borderColor: hex(C.line), borderWidth: 0.8 });
-      text(p, k.toUpperCase(), x + 12, y - 16, { font: F.bold, size: 7, color: C.faint });
-      text(p, ellipsize(v, F.bold, 15, tw - 24), x + 12, y - 38, { font: F.bold, size: 15, color: C.ink });
+      text(p, ellipsize(k, F.semi, 8, tw - 16), x + 12, y - 16, { font: F.semi, size: 8, color: C.faint });
+      const fv = Math.min(15, (15 * (tw - 24)) / width(v, F.bold, 15));
+      text(p, v, x + 12, y - 38, { font: F.bold, size: fv, color: C.ink });
     });
     y -= th2 + 26;
 
     // ---------- barras: subtotal por grupo ----------
     heading(scoreRn ? "Pontuação por tabela" : "Pontuação por grupo", scoreRn ? "Pontos de cada tabela após a conversão pela Tabela 4 · participação no total" : "Subtotal de cada grupo já com os tetos aplicados · participação no total");
     const maxG = Math.max(...score.groups.map((g) => g.pts), 1e-9);
-    const labW = 150, valW = 96;
+    const labW = 230, valW = 96;
     const bx = M + labW + 8, bw = CW - labW - valW - 16;
     for (const g of score.groups) {
       ensure(24);
@@ -635,7 +353,6 @@ export async function buildReport(cfg) {
         tableHead();
       }
       rrect(p, M, y, CW, 22, 6, { color: hex(g.color), opacity: 0.12 });
-      p.drawRectangle({ x: M, y: y - 22, width: 3, height: 22, color: hex(g.color) });
       text(p, ellipsize(g.name, F.bold, 10, labMax), M + 14, y - 14.5, { font: F.bold, size: 10, color: C.ink });
       right(p, String(g.qtd), colR.qtd, y - 14.5, { font: F.semi, size: 9, color: C.text });
       right(p, `Subtotal  ${fmtPts(g.pts)}`, colR.pts, y - 14.5, { font: F.bold, size: 10, color: C.ink });
@@ -729,12 +446,11 @@ export async function buildReport(cfg) {
     y -= 14;
 
     // ---------- memória de cálculo ----------
-    heading("Memória de cálculo", "Cada item pontuado com o número no dossiê; clique na linha para abrir o comprovante");
+    heading("Memória de cálculo", "Cada item pontuado com o número no documento; clique na linha para abrir o comprovante");
     const items = score.items || [];
     for (const g of score.groups) {
       ensure(56);
-      p.drawRectangle({ x: M, y: y - 14, width: 3, height: 16, color: hex(g.color) });
-      text(p, g.name, M + 10, y - 11, { font: F.bold, size: 10.5, color: C.ink });
+      text(p, g.name, M, y - 11, { font: F.bold, size: 10.5, color: C.ink });
       right(p, scoreRn ? `${fmtPts(g.conv?.t)} un. → ${fmtPts(g.pts)} pts` : `${fmtPts(g.pts)} pts`, M + CW, y - 11, { font: F.bold, size: 10, color: C.ink });
       y -= 24;
       for (const r of g.rules) {
@@ -752,7 +468,6 @@ export async function buildReport(cfg) {
           const it = itemByKey.get(`${x.category}:${Number(x.id)}`);
           const num = it?.num || "—";
           const nw = Math.max(30, width(num, F.bold, 7) + 10);
-          rrect(p, M + 18, y + 1, nw, 11, 5.5, { color: hex(g.color), opacity: 0.16 });
           text(p, num, M + 18 + (nw - width(num, F.bold, 7)) / 2, y - 7, { font: F.bold, size: 7, color: C.ink });
           const ptsS = `+${fmtPts(x.pts)}`;
           const yr = x.ano ? String(x.ano) : "";
@@ -770,14 +485,13 @@ export async function buildReport(cfg) {
     }
 
     // ---------- declaração e assinatura ----------
-    const decl = `Declaro, para os devidos fins, que as informações e os comprovantes reunidos neste dossiê são verdadeiros e correspondem às atividades realizadas no período ${score.period || cfg.periodLabel || ""}, totalizando ${fmtPts(total)} pontos segundo o barema "${score.barema}".`;
+    const decl = `Declaro, para os devidos fins, que as informações e os comprovantes reunidos neste documento são verdadeiros e correspondem às atividades realizadas no período ${score.period || cfg.periodLabel || ""}, totalizando ${fmtPts(total)} pontos segundo o barema "${score.barema}".`;
     const dl = wrap(decl, F.reg, 9.5, CW - 40);
     const boxH = 30 + dl.length * 14 + 86;
     y -= 10;
     ensure(boxH + 10);
     rrect(p, M, y, CW, boxH, 12, { color: hex(C.white), borderColor: hex(C.line), borderWidth: 0.8 });
-    p.drawRectangle({ x: M, y: y - boxH + 12, width: 4, height: boxH - 24, color: hex(C.indigo) });
-    text(p, "DECLARAÇÃO", M + 20, y - 20, { font: F.bold, size: 8, color: C.faint });
+    text(p, "Declaração", M + 20, y - 20, { font: F.bold, size: 9.5, color: C.ink });
     let dy = y - 38;
     for (const l of dl) {
       text(p, l, M + 20, dy, { size: 9.5, color: C.text });
@@ -811,33 +525,11 @@ export async function buildReport(cfg) {
     // ----- página de lista -----
     let p = doc.addPage(A4);
     const [W, H] = A4;
-    const withFile = s.items.filter((i) => i.path).length;
-    const withoutFile = s.items.filter((i) => !temComp(i)).length;
-    const countSummary = withoutFile > 0 && !cfg.sample && !CV
+    const withoutFile = s.items.filter(falta).length;
+    const countSummary = withoutFile > 0 && !CV
       ? `${docs(s.items.length)} · ${withoutFile} sem comprovante`
       : docs(s.items.length);
-    let y;
-    if (T.section !== "band") y = drawSectionOpener(p, s, num, countSummary);
-    else {
-    gradient(p, 0, H - 150, W, 150, s.color, shade(s.color, 0.55), 60);
-    p.drawCircle({ x: W - 70, y: H - 40, size: 110, color: hex(C.white), opacity: 0.08 });
-    text(p, pad2(num), M, H - 92, { font: F.bold, size: 54, color: C.white, opacity: 0.9 });
-    const nx = M + width(pad2(num), F.bold, 54) + 18;
-    text(p, `SEÇÃO ${num}`, nx, H - 62, { font: F.semi, size: 9, color: C.white, opacity: 0.8 });
-    text(p, ellipsize(s.name, F.bold, 24, W - nx - M - 90), nx, H - 90, { font: F.bold, size: 24, color: C.white });
-    text(p, countSummary, nx, H - 110, { size: 10, color: C.white, opacity: 0.85 });
-
-    // Emoji relativamente grande da classe no banner da seção (sem caixa ao redor)
-    const secEmoji = getCategoryEmoji(s.key || s.name);
-    const secEmImg = await embedEmoji(secEmoji, 128);
-    if (secEmImg) {
-      const emSize = 58;
-      const emX = W - M - emSize - 12;
-      const emY = H - 105;
-      p.drawImage(secEmImg, { x: emX, y: emY, width: emSize, height: emSize });
-    }
-    y = H - 180;
-    }
+    let y = drawSectionOpener(p, s, num, countSummary);
     const colX = M + 46;
     const statusW = CV ? 0 : 74;
     const colW = W - colX - M - statusW - 8;
@@ -852,15 +544,14 @@ export async function buildReport(cfg) {
           p = doc.addPage(A4);
           text(p, `${num}. ${s.name}`, M, H - 50, { font: F.bold, size: 11, color: C.ink });
           text(p, "continuação", M + width(`${num}. ${s.name}`, F.bold, 11) + 8, H - 50, { size: 9, color: C.faint });
-          p.drawRectangle({ x: M, y: H - 60, width: 40, height: 2, color: hex(s.color) });
+          hline(p, M, W - M, H - 60, 0.8);
           y = H - 82;
         }
         if (lastTipo !== null) y -= 6;
-        rrect(p, M, y + 4, W - 2 * M, 22, 6, { color: hex(s.color), opacity: 0.1 });
-        p.drawRectangle({ x: M, y: y - 18, width: 3, height: 22, color: hex(s.color) });
-        text(p, ellipsize(tipo, F.bold, 10.5, W - 2 * M - 120), M + 12, y - 11, { font: F.bold, size: 10.5, color: C.ink });
+        hline(p, M, W - M, y - 18, 0.8);
+        text(p, ellipsize(tipo, F.bold, 10.5, W - 2 * M - 120), M, y - 11, { font: F.bold, size: 10.5, color: C.ink });
         const cnt = docs(n);
-        text(p, cnt, W - M - 10 - width(cnt, F.semi, 8.5), y - 10.5, { font: F.semi, size: 8.5, color: C.muted });
+        text(p, cnt, W - M - width(cnt, F.semi, 8.5), y - 11, { font: F.semi, size: 8.5, color: C.muted });
         it.tipoPage = doc.getPageCount();
         y -= 32;
         lastTipo = tipo;
@@ -868,20 +559,20 @@ export async function buildReport(cfg) {
       let titleLines = wrap(it.title || "(sem título)", F.semi, 10, colW);
       const maxT = CV ? 8 : 4;
       if (titleLines.length > maxT) titleLines = [...titleLines.slice(0, maxT - 1), ellipsize(titleLines.slice(maxT - 1).join(" "), F.semi, 10, colW)];
-      const metaLines = wrap(it.meta, F.reg, 8.5, colW).slice(0, CV ? 10 : 2);
+      const maxM = CV ? 10 : 2;
+      let metaLines = wrap(espacaNomes(it.meta), F.reg, 8.5, colW);
+      if (metaLines.length > maxM) metaLines = [...metaLines.slice(0, maxM - 1), ellipsize(metaLines.slice(maxM - 1).join(" "), F.reg, 8.5, colW)];
       const rowH = titleLines.length * 13 + metaLines.length * 11 + 14;
       if (y - rowH < FOOT_H + 24) {
         p = doc.addPage(A4);
         text(p, `${num}. ${s.name}`, M, H - 50, { font: F.bold, size: 11, color: C.ink });
         const cont = s.grouped ? `continuação · ${tipo}` : "continuação";
         text(p, ellipsize(cont, F.reg, 9, W - 2 * M - width(`${num}. ${s.name}`, F.bold, 11) - 8), M + width(`${num}. ${s.name}`, F.bold, 11) + 8, H - 50, { size: 9, color: C.faint });
-        p.drawRectangle({ x: M, y: H - 60, width: 40, height: 2, color: hex(s.color) });
+        hline(p, M, W - M, H - 60, 0.8);
         y = H - 82;
       }
       // número
-      const nw = Math.max(34, width(it.num, F.bold, 8.5) + 12);
-      rrect(p, M, y + 2, nw, 16, 8, { color: hex(s.color), opacity: 0.14 });
-      text(p, it.num, M + (nw - width(it.num, F.bold, 8.5)) / 2, y - 9.5, { font: F.bold, size: 8.5, color: C.ink });
+      text(p, it.num, M, y - 9, { font: F.semi, size: 9.5, color: s.color });
       // título + meta
       let ty = y - 9;
       for (const l of titleLines) { text(p, l, colX, ty, { font: F.semi, size: 10, color: C.ink }); ty -= 13; }
@@ -907,6 +598,7 @@ export async function buildReport(cfg) {
     }
     const sectionAttached = new Map();
 
+    if (cfg.sample) continue;
     for (const it of s.items) {
       const atts = it.attachments && it.attachments.length ? it.attachments : (it.path ? [{ path: it.path, file: it.file }] : []);
       if (!atts.length) continue;
@@ -983,9 +675,10 @@ export async function buildReport(cfg) {
           } else {
             throw new Error(`formato .${ext} não suportado`);
           }
+          incorporados++;
         } catch (err) {
           const msg = String(err?.message || err);
-          failed.push(`${it.num} — ${att.path}: ${msg}`);
+          failed.push(`${it.num}: ${att.path}, ${msg}`);
           if (/não encontrado/i.test(msg)) {
             it.absent = true;
             continue;
@@ -1028,7 +721,7 @@ export async function buildReport(cfg) {
       p = doc.addPage(A4);
       text(p, `QR codes · ${sec.num}. ${sec.name}`, M, H - 50, { font: F.bold, size: 11, color: C.ink });
       text(p, "continuação", M + width(`QR codes · ${sec.num}. ${sec.name}`, F.bold, 11) + 8, H - 50, { size: 9, color: C.faint });
-      p.drawRectangle({ x: M, y: H - 60, width: 40, height: 2, color: hex(sec.color) });
+      hline(p, M, W - M, H - 60, 0.8);
       y = H - 80;
     };
 
@@ -1043,13 +736,12 @@ export async function buildReport(cfg) {
         y = H - 60;
       }
       sec.qrPage = doc.getPageCount();
-      rrect(p, M, y + 4, W - 2 * M, 24, 6, { color: hex(sec.color), opacity: 0.1 });
-      p.drawRectangle({ x: M, y: y - 20, width: 3, height: 24, color: hex(sec.color) });
+      hline(p, M, W - M, y - 20, 0.8);
       const head = `${sec.num}. ${sec.name}`;
-      text(p, ellipsize(head, F.bold, 11, W - 2 * M - 120), M + 12, y - 12, { font: F.bold, size: 11, color: C.ink });
+      text(p, ellipsize(head, F.bold, 11, W - 2 * M - 120), M, y - 12, { font: F.bold, size: 11, color: C.ink });
       addLink(p, [M, y - 20, M + 12 + width(head, F.bold, 11), y + 4], sec.startPage);
       const cnt = plural(sec.links.length, "link", "links");
-      text(p, cnt, W - M - 10 - width(cnt, F.semi, 8.5), y - 11.5, { font: F.semi, size: 8.5, color: C.muted });
+      text(p, cnt, W - M - width(cnt, F.semi, 8.5), y - 12, { font: F.semi, size: 8.5, color: C.muted });
       y -= 38;
       sec.links.forEach((it, i) => {
         const col = i % cols;
@@ -1068,9 +760,8 @@ export async function buildReport(cfg) {
       drawQr(pg, it.url, x + pad, top - pad, qrSize);
       // número do item (cor da seção) e ano
       let ty = top - pad - qrSize - 6;
-      const nw = width(it.num, F.bold, 7.5) + 12;
-      rrect(pg, x + pad, ty, nw, 13, 6.5, { color: hex(sec.color), opacity: 0.16 });
-      text(pg, it.num, x + pad + 6, ty - 9.4, { font: F.bold, size: 7.5, color: C.ink });
+      const nw = width(it.num, F.bold, 7.5);
+      text(pg, it.num, x + pad, ty - 9.4, { font: F.bold, size: 7.5, color: C.ink });
       if (it.ano) text(pg, String(it.ano), x + pad + nw + 6, ty - 9.4, { size: 7.5, color: C.muted });
       ty -= 15 + tSize;
       const tw = cardW - 2 * pad;
@@ -1138,7 +829,6 @@ export async function buildReport(cfg) {
   function stamp(p, it, s, k, n, sharedItems = [], attLabel = "") {
     const { width: W, height: H } = p.getSize();
     p.drawRectangle({ x: 0, y: H - STAMP_H, width: W, height: STAMP_H, color: hex(C.soft) });
-    p.drawRectangle({ x: 0, y: H - STAMP_H, width: 4, height: STAMP_H, color: hex(s.color) });
 
     const shared = sharedItems && sharedItems.length > 1 ? sharedItems : [it];
     let tag;
@@ -1154,8 +844,7 @@ export async function buildReport(cfg) {
     }
 
     const tw = width(tag, F.bold, 8.5) + 14;
-    rrect(p, 14, H - 7, tw, 16, 8, { color: hex(s.color) });
-    text(p, tag, 21, H - 18.5, { font: F.bold, size: 8.5, color: C.white });
+    text(p, tag, 16, H - 18.5, { font: F.bold, size: 8.5, color: s.color });
     addLink(p, [14, H - 23, 14 + tw, H - 7], it.listPage);
     const pg = n > 1 ? (cfg.firstPageOnly ? `  ·  1ª pág. de ${n}` : `  ·  pág. ${k}/${n}`) : "";
     const head = [s.name, shared.length > 1 ? `${shared.length} registros vinculados` : it.tipo, it.ano].filter(Boolean).join(" · ");
@@ -1172,9 +861,9 @@ export async function buildReport(cfg) {
     if (T.header !== "moderno") return themedHeader(p, title, sub);
     const [W, H] = A4;
     text(p, title, M, H - 76, { font: F.bold, size: 22, color: C.ink });
-    if (sub) text(p, sub, M, H - 94, { size: 10, color: C.muted });
-    gradient(p, M, H - 108, 80, 3, C.indigo, C.cyan, 20);
-    return H - 136;
+    if (sub) text(p, ellipsize(sub, F.reg, 10, W - 2 * M), M, H - 94, { size: 10, color: C.muted });
+    hline(p, M, W - M, H - 108, 0.8);
+    return H - 138;
   }
 
   // =====================================================================
@@ -1182,11 +871,11 @@ export async function buildReport(cfg) {
   // =====================================================================
   function coverData() {
     const totalWithoutFile = totalSemComp;
-    const contentLabel = totalWithoutFile > 0 && !cfg.sample && !CV
+    const contentLabel = totalWithoutFile > 0 && !CV
       ? `${docs(totalItems)} · ${totalWithoutFile} sem comprovante`
       : docs(totalItems);
     const rows = [
-      ...(cfg.profile.rows || []),
+      ...(cfg.profile.rows || []).map(([k, v]) => [k, espacaNomes(v)]),
       ...(score
         ? [
           ["Barema", score.barema],
@@ -1196,30 +885,80 @@ export async function buildReport(cfg) {
       ["Período", cfg.periodLabel],
       ["Conteúdo", contentLabel],
     ].filter((r) => r[1]);
-    const isPreview = /pré-visualização|preview/i.test(cfg.subtitle || "");
-    return { rows, contentLabel, subtitle: isPreview ? "" : cfg.subtitle || "", title: cfg.title || "Comprovantes do Currículo Lattes", nome: cfg.profile.nome || "" };
+    // a capa já lista as seções: não repete os mesmos nomes no subtítulo
+    const repetido = cfg.subtitle === cfg.sections.map((s) => s.name).join(" · ");
+    return { rows, contentLabel, subtitle: repetido ? "" : cfg.subtitle || "", title: cfg.title || "Comprovantes do Currículo Lattes", nome: cfg.profile.nome || "" };
   }
 
   async function drawThemedCover() {
     const p = doc.addPage(A4);
     const d = coverData();
-    if (T.cover === "clean") coverClean(p, d);
+    if (T.cover === "moderno") coverModerno(p, d);
+    else if (T.cover === "clean") coverClean(p, d);
     else if (T.cover === "academico") coverAcademico(p, d);
     else if (T.cover === "executivo") coverExecutivo(p, d);
     else if (T.cover === "editorial") coverEditorial(p, d);
     else coverOficio(p, d);
   }
 
+  // ----- Moderno: faixa azul lisa com título e nome, dados em tabela -----
+  function coverModerno(p, d) {
+    const [W, H] = A4;
+    const PW = 105, PH = PW / PHOTO_ASPECT;
+    const textW = W - 2 * M - (photo ? PW + 32 : 0);
+    const titulo = wrap(d.title, F.bold, 28, textW).slice(0, 4);
+    const nome = d.nome ? wrap(d.nome, F.reg, 15, textW).slice(0, 2) : [];
+    const sub = d.subtitle ? wrap(d.subtitle, F.reg, 10, textW).slice(0, 2) : [];
+    const textH = titulo.length * 34 + 10 + nome.length * 20 + sub.length * 14;
+    const bandH = Math.max(textH, photo ? PH : 0) + 2 * M;
+    p.drawRectangle({ x: 0, y: H - bandH, width: W, height: bandH, color: hex(C.indigo) });
+    if (photo) p.drawImage(photo, { x: W - M - PW, y: H - M - PH, width: PW, height: PH });
+    let y = H - M - 24;
+    for (const l of titulo) { text(p, l, M, y, { font: F.bold, size: 28, color: C.white }); y -= 34; }
+    y -= 2;
+    for (const l of nome) { text(p, l, M, y, { size: 15, color: C.white }); y -= 20; }
+    for (const l of sub) { text(p, l, M, y, { size: 10, color: C.white, opacity: 0.85 }); y -= 14; }
+
+    // dados: rótulo à esquerda, valor à direita; aperta as linhas se forem muitos
+    const rows = [...d.rows, ["Emitido em", today]];
+    const labW = 168, valW = W - 2 * M - labW;
+    const secH = 44 + Math.ceil(sections.length / 2) * 19;
+    const top = H - bandH - 40;
+    const livre = top - secH - FOOT_H - 20;
+    let linhas = rows.map(([k, v]) => [k, wrap(v, F.reg, 10.5, valW)]);
+    const altura = () => linhas.reduce((a, [, ls]) => a + ls.length * 14 + 10, 0);
+    let passo = 10;
+    if (altura() > livre || linhas.some(([, ls]) => ls.length > 3)) {
+      linhas = rows.map(([k, v]) => [k, [ellipsize(v, F.reg, 10.5, valW)]]);
+      passo = Math.max(1, Math.min(10, livre / rows.length - 14));
+    }
+    y = top;
+    for (const [k, ls] of linhas) {
+      text(p, ellipsize(k, F.reg, 10.5, labW - 12), M, y, { size: 10.5, color: C.muted });
+      for (const l of ls) { text(p, l, M + labW, y, { size: 10.5, color: C.ink }); y -= 14; }
+      y -= passo;
+    }
+
+    y -= 14;
+    hline(p, M, W - M, y + 8, 0.8);
+    y -= 14;
+    text(p, sections.length === 1 ? "Seção" : "Seções", M, y, { font: F.bold, size: 11, color: C.ink });
+    y -= 20;
+    const colW = (W - 2 * M - 34) / 2;
+    sections.forEach((s, i) => {
+      const x = M + (i % 2) * (colW + 34), yy = y - Math.floor(i / 2) * 19;
+      if (yy < FOOT_H + 8) return;
+      const c = docs(s.items.length), cw = width(c, F.reg, 10);
+      text(p, ellipsize(`${i + 1}. ${s.name}`, F.reg, 10.5, colW - cw - 12), x, yy, { size: 10.5, color: C.ink });
+      text(p, c, x + colW - cw, yy, { size: 10, color: C.muted });
+      chipLinks.push({ page: p, rect: [x, yy - 4, x + colW, yy + 12], s });
+    });
+  }
+
   // ----- Clean: branco, leve, um acento -----
   function coverClean(p, d) {
     const [W, H] = A4;
-    if (logo) {
-      const s = logo.scaleToFit(20, 20);
-      p.drawImage(logo, { x: M, y: H - 60, width: s.width, height: s.height });
-    }
-    tracked(p, "LATTES MANAGER", M + 28, H - 54, { font: F.semi, size: 7.5, color: C.muted }, 2);
-    const em = `Emitido em ${today}`;
-    text(p, em, W - M - width(em, F.reg, 8.5), H - 54, { size: 8.5, color: C.faint });
+    text(p, `Emitido em ${today}`, M, H - 54, { size: 8.5, color: C.muted });
     hline(p, M, W - M, H - 74, 0.5);
 
     let textW = W - 2 * M;
@@ -1229,14 +968,11 @@ export async function buildReport(cfg) {
       textW -= PW + 34;
     }
     let y = H - 150;
-    tracked(p, CV ? "CURRICULUM VITAE" : "DOSSIÊ DE COMPROVANTES", M, y, { font: F.semi, size: 7.5, color: C.indigo }, 2.2);
-    y -= 44;
     for (const l of wrap(d.title, F.light, 34, textW).slice(0, 4)) {
       text(p, l, M, y, { font: F.light, size: 34, color: C.ink });
       y -= 40;
     }
-    p.drawRectangle({ x: M, y: y + 6, width: 34, height: 2.4, color: hex(C.indigo) });
-    y -= 26;
+    y -= 12;
     for (const l of wrap(d.nome, F.semi, 16, textW).slice(0, 2)) {
       text(p, l, M, y, { font: F.semi, size: 16, color: C.ink });
       y -= 21;
@@ -1255,14 +991,14 @@ export async function buildReport(cfg) {
       if (ry < FOOT_H + 120) return;
       const x = M + col * (colW + 34);
       hline(p, x, x + colW, ry + 15, 0.5);
-      tracked(p, k.toUpperCase(), x, ry + 3, { font: F.semi, size: 6.6, color: C.faint }, 1.2);
+      text(p, ellipsize(k, F.reg, 8, colW), x, ry + 3, { size: 8, color: C.muted });
       text(p, ellipsize(v, F.reg, 10, colW), x, ry - 11, { size: 10, color: C.ink });
     });
 
     // seções incluídas: lista numerada em duas colunas
     let sy = ry - 54;
     if (sy > FOOT_H + 60) {
-      tracked(p, "SEÇÕES", M, sy + 18, { font: F.semi, size: 6.6, color: C.faint }, 1.2);
+      text(p, "Seções", M, sy + 18, { size: 8, color: C.muted });
       sections.forEach((s, i) => {
         const col = i % 2;
         if (col === 0 && i > 0) sy -= 18;
@@ -1321,9 +1057,7 @@ export async function buildReport(cfg) {
       y -= 30;
     }
     y -= 2;
-    diamond(p, W / 2, y + 4, 3.2, C.indigo);
-    hline(p, W / 2 - 60, W / 2 - 10, y + 4, 0.5, C.ink);
-    hline(p, W / 2 + 10, W / 2 + 60, y + 4, 0.5, C.ink);
+    hline(p, W / 2 - 60, W / 2 + 60, y + 4, 0.5, C.ink);
     y -= 20;
     for (const l of wrap(d.subtitle, F.italic, 11, W - 190).slice(0, 3)) {
       centered(p, l, y, { font: F.italic, size: 11, color: C.muted });
@@ -1334,7 +1068,7 @@ export async function buildReport(cfg) {
     const rest = d.rows.filter(([k]) => !used.has(k));
     let ry = Math.min(y - 30, 250);
     for (const [k, v] of rest) {
-      if (ry < 150) break;
+      if (ry < 122) break;
       const s = `${k}: `;
       const vv = ellipsize(v, F.reg, 9.5, W - 200 - width(s, F.semi, 9.5));
       const tw = width(s, F.semi, 9.5) + width(vv, F.reg, 9.5);
@@ -1351,14 +1085,6 @@ export async function buildReport(cfg) {
     const [W, H] = A4;
     const navy = C.navy || "#0b1730", gold = C.gold || "#c9a227";
     p.drawRectangle({ x: 0, y: 0, width: W, height: H, color: hex(navy) });
-    for (let i = 0; i < 16; i++) {
-      p.drawLine({ start: { x: W - 230 + i * 15, y: H }, end: { x: W, y: H - 230 + i * 15 }, thickness: 0.5, color: hex(gold), opacity: 0.16 });
-    }
-    if (logo) {
-      const s = logo.scaleToFit(24, 24);
-      p.drawImage(logo, { x: M, y: H - 66, width: s.width, height: s.height });
-    }
-    tracked(p, "LATTES MANAGER", M + 32, H - 58, { font: F.bold, size: 8, color: gold }, 2.4);
     let textW = W - 2 * M;
     if (photo) {
       const PW = 112, PH = PW / PHOTO_ASPECT, fx = W - M - PW, fTop = H - 120;
@@ -1366,10 +1092,7 @@ export async function buildReport(cfg) {
       p.drawImage(photo, { x: fx, y: fTop - PH, width: PW, height: PH });
       textW -= PW + 34;
     }
-    p.drawRectangle({ x: M - 26, y: H - 330, width: 4, height: 190, color: hex(gold) });
     let y = H - 150;
-    tracked(p, CV ? "CURRICULUM VITAE" : "DOSSIÊ DE COMPROVANTES", M, y, { font: F.semi, size: 8, color: gold }, 2.2);
-    y -= 42;
     for (const l of wrap(d.title, F.display, 30, textW).slice(0, 4)) {
       text(p, l, M, y, { font: F.display, size: 30, color: C.white });
       y -= 36;
@@ -1396,27 +1119,19 @@ export async function buildReport(cfg) {
     d.rows.forEach(([k, v], i) => {
       const col = i % 2, line = Math.floor(i / 2);
       const x = M + 10 + col * (colW + 36), ry = panelTop - 26 - line * 34;
-      tracked(p, k.toUpperCase(), x, ry, { font: F.semi, size: 6.6, color: gold }, 1.2);
+      text(p, ellipsize(k, F.reg, 8.5, colW), x, ry, { size: 8.5, color: gold });
       text(p, ellipsize(v, F.reg, 10, colW), x, ry - 14, { size: 10, color: C.white });
     });
-    // seções (contorno dourado), acima do painel
-    let cx = M, cy = panelTop + 24;
-    const chips = [];
-    for (const s of sections) {
-      const label = `${s.name}  ${s.items.length}`;
-      const w = width(label, F.semi, 8.5) + 20;
-      if (cx + w > W - M) { cx = M; cy += 24; }
-      chips.push({ s, label, x: cx, w, row: cy });
-      cx += w + 8;
-    }
-    const maxRow = chips.length ? chips[chips.length - 1].row : cy;
-    for (const c of chips) {
-      const yy = panelTop + 24 + (maxRow - c.row); // primeira linha no alto
-      if (yy > y - 30) continue;
-      rrect(p, c.x, yy + 14, c.w, 19, 9.5, { borderColor: hex(gold), borderWidth: 0.7, borderOpacity: 0.8 });
-      text(p, c.label, c.x + 10, yy, { font: F.semi, size: 8.5, color: C.white });
-      chipLinks.push({ page: p, rect: [c.x, yy - 5, c.x + c.w, yy + 14], s: c.s });
-    }
+    // seções, acima do painel
+    const nl = Math.ceil(sections.length / 2);
+    sections.forEach((s, i) => {
+      const x = M + 10 + (i % 2) * (colW + 36), yy = panelTop + 22 + (nl - 1 - Math.floor(i / 2)) * 19;
+      if (yy > y - 34) return;
+      const c = String(s.items.length);
+      text(p, ellipsize(s.name, F.reg, 10, colW - 40), x, yy, { size: 10, color: C.white });
+      text(p, c, x + colW - width(c, F.reg, 10), yy, { size: 10, color: gold });
+      chipLinks.push({ page: p, rect: [x, yy - 5, x + colW, yy + 13], s });
+    });
   }
 
   // ----- Editorial: tipografia enorme, preto e coral -----
@@ -1424,9 +1139,7 @@ export async function buildReport(cfg) {
     const [W, H] = A4;
     const coral = C.coral || C.indigo;
     p.drawRectangle({ x: 0, y: H - 9, width: W, height: 9, color: hex(coral) });
-    tracked(p, "LATTES MANAGER", M, H - 42, { font: F.display, size: 10, color: C.ink }, 2.6);
-    const ed = `${CV ? "CURRÍCULO" : "DOSSIÊ"} · ${today}`;
-    tracked(p, ed, W - M - trackedW(ed, F.semi, 8, 1.4), H - 42, { font: F.semi, size: 8, color: C.muted }, 1.4);
+    text(p, `Emitido em ${today}`, M, H - 42, { font: F.semi, size: 9, color: C.muted });
     hline(p, M, W - M, H - 54, 2, C.ink);
 
     let y = H - 108;
@@ -1434,8 +1147,7 @@ export async function buildReport(cfg) {
       text(p, l, M, y, { font: F.display, size: 42, color: C.ink });
       y -= 44;
     }
-    p.drawRectangle({ x: M, y: y + 18, width: 70, height: 8, color: hex(coral) });
-    y -= 22;
+    y -= 6;
     for (const l of wrap(d.nome, F.italic, 24, W - 2 * M).slice(0, 2)) {
       text(p, l, M, y, { font: F.italic, size: 24, color: C.ink });
       y -= 28;
@@ -1448,19 +1160,18 @@ export async function buildReport(cfg) {
     if (photo) {
       const PW = rightW, PH = Math.min(PW / PHOTO_ASPECT, colTop - FOOT_H - 150);
       const px = W - M - PW;
-      p.drawRectangle({ x: px + 10, y: colTop - PH - 10, width: PW, height: PH, color: hex(coral) });
       p.drawImage(photo, { x: px, y: colTop - PH, width: PW, height: PH });
     } else {
       const n = String(totalItems);
       text(p, n, W - M - width(n, F.display, 96), colTop - 84, { font: F.display, size: 96, color: coral });
-      const lab = "DOCUMENTOS";
-      tracked(p, lab, W - M - trackedW(lab, F.bold, 9, 2), colTop - 104, { font: F.bold, size: 9, color: C.ink }, 2);
+      const lab = CV ? (totalItems === 1 ? "item" : "itens") : totalItems === 1 ? "documento" : "documentos";
+      text(p, lab, W - M - width(lab, F.bold, 11), colTop - 104, { font: F.bold, size: 11, color: C.ink });
     }
     // coluna da esquerda: dados
     let ry = colTop - 4;
     for (const [k, v] of d.rows) {
       if (ry < FOOT_H + 130) break;
-      tracked(p, k.toUpperCase(), M, ry, { font: F.bold, size: 6.8, color: coral }, 1.4);
+      text(p, ellipsize(k, F.bold, 8, leftW), M, ry, { font: F.bold, size: 8, color: coral });
       const lines = wrap(v, F.reg, 10, leftW).slice(0, 2);
       lines.forEach((l, i) => text(p, l, M, ry - 13 - i * 12, { size: 10, color: C.ink }));
       ry -= 20 + lines.length * 12;
@@ -1492,8 +1203,8 @@ export async function buildReport(cfg) {
       p.drawImage(logo, { x: M + 11, y: top - hh / 2 - s.height / 2, width: s.width, height: s.height });
     }
     p.drawLine({ start: { x: M + 60, y: top }, end: { x: M + 60, y: top - hh }, thickness: 0.8, color: hex(C.ink) });
-    text(p, "LATTES MANAGER", M + 72, top - 24, { font: F.bold, size: 12, color: C.ink });
-    text(p, "Sistema de gestão e comprovação do Currículo Lattes", M + 72, top - 39, { size: 8.5, color: C.muted });
+    text(p, "Currículo Lattes", M + 72, top - 24, { font: F.bold, size: 12, color: C.ink });
+    text(p, CV ? "Currículo" : "Relação de comprovantes", M + 72, top - 39, { size: 8.5, color: C.muted });
     const em = `Emitido em ${today}`;
     text(p, em, M + CW - 10 - width(em, F.reg, 8.5), top - 24, { size: 8.5, color: C.ink });
     const pg = "Documento gerado eletronicamente";
@@ -1516,9 +1227,9 @@ export async function buildReport(cfg) {
       text(p, label, M + 8, y - 12.5, { font: F.bold, size: 8.5, color: C.ink });
       y -= 18;
     };
-    head("1. IDENTIFICAÇÃO");
+    head("1. Identificação");
     const rows = [["Nome", d.nome], ...d.rows].filter((r) => r[1]);
-    const rowH = 19, labW = 128;
+    const rowH = 19, labW = 152;
     const photoW = photo ? 92 : 0;
     const valW = CW - labW - photoW;
     const maxRows = Math.max(1, Math.floor((y - 330) / rowH));
@@ -1541,7 +1252,7 @@ export async function buildReport(cfg) {
     y -= 22;
 
     // quadro 2: conteúdo
-    head(CV ? "2. CONTEÚDO DO CURRÍCULO" : "2. CONTEÚDO DO DOSSIÊ");
+    head("2. Conteúdo");
     const cols = [CW - 220, 110, 110];
     const cell = (x, w, s, bold = false, fill = null, alignRight = false) => {
       box(x, y, w, rowH, fill);
@@ -1557,7 +1268,7 @@ export async function buildReport(cfg) {
       if (y - rowH * 2 < FOOT_H + 50) break;
       cell(M, cols[0], `${i + 1}. ${s.name}`);
       cell(M + cols[0], cols[1], String(s.items.length), false, null, true);
-      const wf = cfg.sample ? s.items.length : s.items.filter((it) => it.path).length;
+      const wf = s.items.filter(temComp).length;
       const anos = s.items.map((it) => Number(it.ano)).filter((a) => a > 1900 && a < 2200);
       const periodo = anos.length ? (Math.min(...anos) === Math.max(...anos) ? String(anos[0]) : `${Math.min(...anos)}–${Math.max(...anos)}`) : "—";
       cell(M + cols[0] + cols[1], cols[2], CV ? periodo : String(wf), false, null, true);
@@ -1566,15 +1277,24 @@ export async function buildReport(cfg) {
     }
     cell(M, cols[0], "Total", true);
     cell(M + cols[0], cols[1], String(totalItems), true, null, true);
-    cell(M + cols[0] + cols[1], cols[2], CV ? "" : String(cfg.sample ? totalItems : totalFiles), true, null, true);
+    cell(M + cols[0] + cols[1], cols[2], CV ? "" : String(sections.reduce((a, s) => a + s.items.filter(temComp).length, 0)), true, null, true);
   }
 
-  /** Abertura da seção (página da lista) nos temas sem a faixa em degradê. Devolve o y inicial. */
+  /** Abertura da seção (página da lista) de cada tema. Devolve o y inicial. */
   function drawSectionOpener(p, s, num, countSummary) {
     const [W, H] = A4;
     const label = T.num(num);
+    if (T.section === "simples") {
+      let ty = H - 78;
+      for (const l of wrap(`${num}. ${s.name}`, F.bold, 24, W - 2 * M).slice(0, 2)) {
+        text(p, l, M, ty, { font: F.bold, size: 24, color: C.ink });
+        ty -= 29;
+      }
+      text(p, countSummary, M, ty + 9, { size: 10, color: C.muted });
+      hline(p, M, W - M, ty - 6, 1.6, s.color);
+      return ty - 38;
+    }
     if (T.section === "rule") {
-      tracked(p, `SEÇÃO ${label}`, M, H - 74, { font: F.semi, size: 7.5, color: s.color }, 2.2);
       text(p, label, M - 2, H - 140, { font: F.light, size: 58, color: s.color });
       const nx = M + width(label, F.light, 58) + 20;
       const lines = wrap(s.name, F.semi, 22, W - nx - M).slice(0, 2);
@@ -1585,7 +1305,6 @@ export async function buildReport(cfg) {
       }
       text(p, countSummary, nx, ty + 4, { size: 9.5, color: C.muted });
       hline(p, M, W - M, H - 162, 0.6);
-      p.drawRectangle({ x: M, y: H - 163.2, width: 44, height: 2.4, color: hex(s.color) });
       return H - 196;
     }
     if (T.section === "academico") {
@@ -1602,11 +1321,8 @@ export async function buildReport(cfg) {
     if (T.section === "sidebar") {
       const navy = C.navy || C.ink, gold = C.gold || C.indigo;
       p.drawRectangle({ x: 0, y: H - 138, width: W, height: 138, color: hex(navy) });
-      p.drawRectangle({ x: 0, y: H - 138, width: 10, height: 138, color: hex(s.color) });
-      p.drawRectangle({ x: M - 18, y: H - 112, width: 3.5, height: 62, color: hex(gold) });
       text(p, label, M, H - 98, { font: F.display, size: 46, color: gold });
       const nx = M + width(label, F.display, 46) + 22;
-      tracked(p, `SEÇÃO ${label}`, nx, H - 62, { font: F.semi, size: 7.5, color: gold }, 2);
       text(p, ellipsize(s.name, F.bold, 22, W - nx - M), nx, H - 88, { font: F.bold, size: 22, color: C.white });
       text(p, countSummary, nx, H - 106, { size: 9.5, color: C.white, opacity: 0.7 });
       return H - 172;
@@ -1641,7 +1357,7 @@ export async function buildReport(cfg) {
     if (T.header === "clean") {
       text(p, title, M, H - 82, { font: F.light, size: 28, color: C.ink });
       if (sub) text(p, ellipsize(sub, F.reg, 9.5, W - 2 * M), M, H - 100, { size: 9.5, color: C.muted });
-      p.drawRectangle({ x: M, y: H - 116, width: 30, height: 2.2, color: hex(C.indigo) });
+      hline(p, M, W - M, H - 116, 0.6);
       return H - 142;
     }
     if (T.header === "academico") {
@@ -1651,13 +1367,12 @@ export async function buildReport(cfg) {
       return H - 142;
     }
     if (T.header === "executivo") {
-      p.drawRectangle({ x: M - 16, y: H - 100, width: 4, height: 38, color: hex(C.gold || C.indigo) });
+      hline(p, M, W - M, H - 110, 1, C.gold);
       text(p, title, M, H - 80, { font: F.display, size: 22, color: C.ink });
       if (sub) text(p, ellipsize(sub, F.reg, 9.5, W - 2 * M), M, H - 97, { size: 9.5, color: C.muted });
-      return H - 130;
+      return H - 138;
     }
     if (T.header === "editorial") {
-      p.drawRectangle({ x: M, y: H - 66, width: 44, height: 7, color: hex(C.coral || C.indigo) });
       text(p, title.toUpperCase(), M, H - 100, { font: F.display, size: 30, color: C.ink });
       if (sub) text(p, ellipsize(sub, F.italic, 11, W - 2 * M), M, H - 118, { font: F.italic, size: 11, color: C.muted });
       hline(p, M, W - M, H - 128, 1.6, C.ink);
@@ -1670,14 +1385,34 @@ export async function buildReport(cfg) {
     return H - 124;
   }
 
-  /** Número de seção no sumário sem o "chip" colorido (temas sóbrios). */
+  /** Número da seção no sumário. */
   function tocMark(pg, yy, label, color) {
-    text(pg, label, M + 27 - width(label, F.bold, 11), yy, { font: F.bold, size: 11, color });
+    text(pg, label, M, yy, { font: F.bold, size: 11, color });
   }
 
   // =====================================================================
   // 5. Referências de página na lista + sumário
   // =====================================================================
+  const pageCount = doc.getPageCount();
+  const numeroDe = Array.from({ length: pageCount }, (_, i) => i + 1); // página do arquivo -> número impresso
+  let totalPaginas = pageCount;
+  if (cfg.sample) {
+    let n = sections[0]?.startPage || 1;
+    sections.forEach((s, i) => {
+      const fim = sections[i + 1]?.startPage || pageCount + 1;
+      for (let pg = s.startPage; pg < fim; pg++) numeroDe[pg - 1] = n++;
+      const vistos = new Map();
+      for (const it of s.items) {
+        if (!it.path) continue;
+        if (vistos.has(it.path)) it.sharedWith = vistos.get(it.path);
+        else vistos.set(it.path, { page: n++ });
+        it.page = vistos.get(it.path).page;
+      }
+    });
+    totalPaginas = n - 1;
+  }
+  const numero = (pg) => numeroDe[pg - 1] || pg;
+
   for (const r of CV ? [] : refs) {
     const it = r.item;
     let pageLabel = `p. ${it.page}`;
@@ -1685,23 +1420,19 @@ export async function buildReport(cfg) {
       const u = [...new Set(it.pages)].sort((a, b) => a - b);
       if (u.length > 1) pageLabel = `p. ${u.join(", ")}`;
     }
-    let label, fg, bg;
-    if (cfg.sample) { label = `p. ${it.samplePage || 5}`; fg = C.indigo; bg = tint(C.indigo, 0.88); }
-    else if (!it.path && it.url) { label = "link"; fg = "#047857"; bg = "#d1fae5"; addUri(r.page, [M - 4, r.rowBottom, r.x + 4, r.rowTop], it.url); }
-    else if (!it.path) { label = "sem comprovante"; fg = C.warn; bg = C.warnBg; }
-    else if (it.absent) { label = "arquivo ausente"; fg = "#b91c1c"; bg = "#fee2e2"; }
-    else if (it.missing) { label = `falhou · ${pageLabel}`; fg = C.warn; bg = C.warnBg; }
-    else if (it.sharedWith) { label = `mesmo doc · ${pageLabel}`; fg = C.indigo; bg = tint(C.indigo, 0.88); }
-    else { label = pageLabel; fg = C.indigo; bg = tint(C.indigo, 0.88); }
-    const w = width(label, F.semi, 7.5) + 12;
-    rrect(r.page, r.x - w, r.y + 11.5, w, 15, 7.5, { color: hex(bg) });
-    text(r.page, label, r.x - w + 6, r.y + 0.5, { font: F.semi, size: 7.5, color: fg });
+    let label, fg;
+    if (!it.path && it.url) { label = "link"; fg = "#047857"; addUri(r.page, [M - 4, r.rowBottom, r.x + 4, r.rowTop], it.url); }
+    else if (!it.path && !falta(it)) label = "";
+    else if (!it.path) { label = "sem comprovante"; fg = C.warn; }
+    else if (it.absent) { label = "arquivo ausente"; fg = "#b91c1c"; }
+    else if (it.missing) { label = `falhou · ${pageLabel}`; fg = C.warn; }
+    else if (it.sharedWith) { label = `mesmo doc · ${pageLabel}`; fg = C.indigo; }
+    else { label = pageLabel; fg = C.indigo; }
+    text(r.page, label, r.x - width(label, F.semi, 8), r.y, { font: F.semi, size: 8, color: fg });
     // pontos do item no barema, logo abaixo da página do comprovante
     if (it.pts != null) {
       const pl = `+${fmtPts(it.pts)} ${itemUnit}`;
-      const pw = width(pl, F.bold, 7.5) + 12;
-      rrect(r.page, r.x - pw, r.y - 6.5, pw, 15, 7.5, { color: hex("#d1fae5") });
-      text(r.page, pl, r.x - pw + 6, r.y - 17.5, { font: F.bold, size: 7.5, color: "#047857" });
+      text(r.page, pl, r.x - width(pl, F.bold, 7.5), r.y - 12, { font: F.bold, size: 7.5, color: "#047857" });
     }
     if (it.page && !it.absent) addLink(r.page, [M - 4, r.rowBottom, r.x + 4, r.rowTop], it.page);
   }
@@ -1712,103 +1443,54 @@ export async function buildReport(cfg) {
     let ti = 0;
     let p = tocPages[0];
     const totalWithoutFile = totalSemComp;
-    const tocSub = totalWithoutFile > 0 && !cfg.sample && !CV
-      ? `${plural(sections.length, "seção", "seções")} · ${docs(totalItems)} · ${totalWithoutFile} sem comprovante · clique para navegar`
-      : `${plural(sections.length, "seção", "seções")} · ${docs(totalItems)} · clique para navegar`;
+    const tocSub = totalWithoutFile > 0 && !CV
+      ? `${plural(sections.length, "seção", "seções")} · ${docs(totalItems)} · ${totalWithoutFile} sem comprovante`
+      : `${plural(sections.length, "seção", "seções")} · ${docs(totalItems)}`;
     let y = pageHeader(p, "Sumário", tocSub);
     const [W] = A4;
     const line = (fn) => {
       if (y < FOOT_H + 40) { p = tocPages[++ti] || p; y = A4[1] - 70; }
       fn(p, y);
     };
-    const tocScore = () => {
+    // número | título ..... quantidade | página
+    const colQtd = W - M - 44;
+    const linhaToc = (marca, titulo, qtd, pag, link, sub = false) => {
       line((pg, yy) => {
-        const sig = F.standard ? "Pt" : "Σ"; // Helvetica (reserva) não tem Σ
-        if (T.toc === "chip") {
-          rrect(pg, M, yy + 13, 26, 18, 6, { color: hex(C.indigo) });
-          text(pg, sig, M + 13 - width(sig, F.bold, 10) / 2, yy - 0.5, { font: F.bold, size: 10, color: C.white });
-        } else tocMark(pg, yy, sig, C.indigo);
-        text(pg, "Quadro de pontuação", M + 38, yy, { font: F.bold, size: 12, color: C.ink });
-        const right = `${fmtPts(score.totalCapped)} pts    p. ${scoreStart}`;
-        const rw = width(right, F.semi, 10);
-        const lx = M + 38 + width("Quadro de pontuação", F.bold, 12) + 8;
-        pg.drawLine({ start: { x: lx, y: yy + 3 }, end: { x: W - M - rw - 8, y: yy + 3 }, thickness: 0.7, color: hex(C.line), dashArray: [1.5, 3] });
-        text(pg, right, W - M - rw, yy, { font: F.semi, size: 10, color: C.text });
-        addLink(pg, [M, yy - 6, W - M, yy + 14], scoreStart);
+        const f = sub ? F.reg : F.bold, fs = sub ? 10 : 12, cor = sub ? C.muted : C.ink;
+        if (marca) tocMark(pg, yy, marca[0], marca[1]);
+        const qw = width(qtd, F.reg, 10);
+        const t = ellipsize(titulo, f, fs, colQtd - qw - 12 - (M + 38));
+        text(pg, t, M + 38, yy, { font: f, size: fs, color: cor });
+        text(pg, qtd, colQtd - qw, yy, { size: 10, color: C.muted });
+        if (!sub) {
+          const n = String(numero(pag));
+          text(pg, n, W - M - width(n, F.semi, 10), yy, { font: F.semi, size: 10, color: C.ink });
+          const lx = M + 38 + width(t, f, fs) + 8;
+          if (colQtd - qw - 8 > lx) pg.drawLine({ start: { x: lx, y: yy + 3 }, end: { x: colQtd - qw - 8, y: yy + 3 }, thickness: 0.7, color: hex(C.line), dashArray: [1.5, 3] });
+        }
+        addLink(pg, [M, yy - 5, W - M, yy + (sub ? 11 : 14)], link || pag);
       });
-      y -= 22;
-      for (const g of score.groups) {
-        line((pg, yy) => {
-          text(pg, ellipsize(g.name, F.reg, 10, W - 2 * M - 160), M + 38, yy, { size: 10, color: C.muted });
-          const t = `${fmtPts(g.pts)} pts`;
-          text(pg, t, W - M - width(`p. ${scoreStart}`, F.semi, 10) - 22 - width(t, F.reg, 10), yy, { size: 10, color: C.muted });
-          addLink(pg, [M + 34, yy - 4, W - M, yy + 11], scoreStart);
-        });
-        y -= 16;
-      }
+      y -= sub ? 16 : 22;
+    };
+    const tocScore = () => {
+      const sig = F.standard ? "Pt" : "Σ"; // Helvetica (reserva) não tem Σ
+      linhaToc([sig, C.indigo], "Quadro de pontuação", `${fmtPts(score.totalCapped)} pts`, scoreStart);
+      for (const g of score.groups) linhaToc(null, g.name, `${fmtPts(g.pts)} pts`, scoreStart, null, true);
       y -= 10;
     };
     for (const [si, s] of sections.entries()) {
       if (scoreStart && si === scoreAt) tocScore();
-      const secEmoji = getCategoryEmoji(s.key || s.name);
-      const tocEmImg = await embedEmoji(secEmoji, 64);
-      line((pg, yy) => {
-        const nlab = T.num(si + 1);
-        if (T.toc === "chip") {
-          rrect(pg, M, yy + 13, 26, 18, 6, { color: hex(s.color) });
-          text(pg, nlab, M + 13 - width(nlab, F.bold, 9) / 2, yy - 0.5, { font: F.bold, size: 9, color: C.white });
-        } else tocMark(pg, yy, nlab, s.color);
-        let titleOffset = M + 38;
-        if (tocEmImg) {
-          pg.drawImage(tocEmImg, { x: M + 36, y: yy - 3, width: 14, height: 14 });
-          titleOffset = M + 54;
-        }
-        text(pg, s.name, titleOffset, yy, { font: F.bold, size: 12, color: C.ink });
-        const right = `${docs(s.items.length)}    p. ${s.startPage}`;
-        const rw = width(right, F.semi, 10);
-        const lx = titleOffset + width(s.name, F.bold, 12) + 8;
-        pg.drawLine({ start: { x: lx, y: yy + 3 }, end: { x: W - M - rw - 8, y: yy + 3 }, thickness: 0.7, color: hex(C.line), dashArray: [1.5, 3] });
-        text(pg, right, W - M - rw, yy, { font: F.semi, size: 10, color: C.text });
-        addLink(pg, [M, yy - 6, W - M, yy + 14], s.startPage);
-      });
-      y -= 22;
+      linhaToc([T.num(si + 1), s.color], s.name, docs(s.items.length), s.startPage);
       for (const [tipo, n] of s.tipos) {
-        line((pg, yy) => {
-          text(pg, ellipsize(tipo, F.reg, 10, W - 2 * M - 120), M + 38, yy, { size: 10, color: C.muted });
-          const t = `${n}`;
-          text(pg, t, W - M - width(`p. ${s.startPage}`, F.semi, 10) - 22 - width(t, F.reg, 10), yy, { size: 10, color: C.muted });
-          const first = s.items.find((i) => (i.tipo || "Sem tipo") === tipo);
-          addLink(pg, [M + 34, yy - 4, W - M, yy + 11], first?.tipoPage || first?.listPage || s.startPage);
-        });
-        y -= 16;
+        const first = s.items.find((i) => (i.tipo || "Sem tipo") === tipo);
+        linhaToc(null, tipo, String(n), s.startPage, first?.tipoPage || first?.listPage, true);
       }
       y -= 10;
     }
     if (scoreStart && scoreAt >= sections.length) tocScore();
     if (qrStart) {
-      line((pg, yy) => {
-        if (T.toc === "chip") {
-          rrect(pg, M, yy + 13, 26, 18, 6, { color: hex(C.ink) });
-          text(pg, "QR", M + 13 - width("QR", F.bold, 9) / 2, yy - 0.5, { font: F.bold, size: 9, color: C.white });
-        } else tocMark(pg, yy, "QR", C.ink);
-        text(pg, "QR codes dos links", M + 38, yy, { font: F.bold, size: 12, color: C.ink });
-        const right = `${plural(qrSections.reduce((a, s) => a + s.links.length, 0), "link", "links")}    p. ${qrStart}`;
-        const rw = width(right, F.semi, 10);
-        const lx = M + 38 + width("QR codes dos links", F.bold, 12) + 8;
-        pg.drawLine({ start: { x: lx, y: yy + 3 }, end: { x: W - M - rw - 8, y: yy + 3 }, thickness: 0.7, color: hex(C.line), dashArray: [1.5, 3] });
-        text(pg, right, W - M - rw, yy, { font: F.semi, size: 10, color: C.text });
-        addLink(pg, [M, yy - 6, W - M, yy + 14], qrStart);
-      });
-      y -= 22;
-      for (const s of qrSections) {
-        line((pg, yy) => {
-          text(pg, ellipsize(`${s.num}. ${s.name}`, F.reg, 10, W - 2 * M - 120), M + 38, yy, { size: 10, color: C.muted });
-          const t = `${s.links.length}`;
-          text(pg, t, W - M - width(`p. ${qrStart}`, F.semi, 10) - 22 - width(t, F.reg, 10), yy, { size: 10, color: C.muted });
-          addLink(pg, [M + 34, yy - 4, W - M, yy + 11], s.qrPage);
-        });
-        y -= 16;
-      }
+      linhaToc(["QR", C.ink], "QR codes dos links", plural(qrSections.reduce((a, s) => a + s.links.length, 0), "link", "links"), qrStart);
+      for (const s of qrSections) linhaToc(null, `${s.num}. ${s.name}`, String(s.links.length), qrStart, s.qrPage, true);
     }
   }
 
@@ -1832,7 +1514,7 @@ export async function buildReport(cfg) {
       sx0 = 30;
     }
     text(p, sign, sx0, 15, { size: 7.5, color: fc.muted });
-    const pg = T.footer === "centered" ? `— ${i + 1} —` : `Página ${i + 1} de ${pages.length}`;
+    const pg = T.footer === "centered" ? String(numero(i + 1)) : `Página ${numero(i + 1)} de ${totalPaginas}`;
     const pw = width(pg, F.semi, 7.5);
     if (T.footer === "centered") {
       text(p, pg, W / 2 - width(pg, F.semi, 8) / 2, 15, { font: F.semi, size: 8, color: fc.text });
@@ -1856,7 +1538,7 @@ export async function buildReport(cfg) {
   outline.push({ title: "Sumário", page: tocStart });
   const scoreMark = () => outline.push({ title: `Quadro de pontuação (${fmtPts(score.totalCapped)} pts)`, page: scoreStart });
   const itemMark = (it) => ({
-    title: `${it.num}  ${(it.title || "").slice(0, 90)}${it.path || it.url || CV ? "" : "  [sem comprovante]"}`,
+    title: `${it.num}  ${(it.title || "").slice(0, 90)}${CV || !falta(it) ? "" : "  [sem comprovante]"}`,
     page: it.page && !it.absent ? it.page : it.listPage,
   });
   sections.forEach((s, si) => {
@@ -1928,7 +1610,7 @@ export async function buildReport(cfg) {
       console.warn("Compressão de PDF no backend falhou, mantendo original:", e);
     }
   }
-  return { bytes, pages: pages.length, attached: totalFiles - failed.length, failed, firstSectionPage: sections[0]?.startPage || 1, tocPage: tocStart };
+  return { bytes, pages: pages.length, attached: incorporados, failed, firstSectionPage: sections[0]?.startPage || 1, tocPage: tocStart };
 }
 
 /** Endereço curto para o rodapé do cartão: sem protocolo; DOIs como "doi:10.…". */
@@ -1988,6 +1670,34 @@ async function preparePhoto(bytes, gray = false) {
   return new Uint8Array(await blob.arrayBuffer());
 }
 
+const bytesDaFonte = new Map(); // nome lógico -> promessa dos bytes, baixados uma vez por sessão
+function lerFonte(name) {
+  if (!bytesDaFonte.has(name)) {
+    const p = api.readSystemFont(name);
+    bytesDaFonte.set(name, p);
+    p.catch(() => bytesDaFonte.delete(name));
+  }
+  return bytesDaFonte.get(name);
+}
+
+/** Guarda a largura de cada palavra: medir com o fontkit é o que mais pesa na montagem. */
+function comLarguraEmCache(font) {
+  const medir = font.widthOfTextAtSize.bind(font);
+  const larguras = new Map();
+  const palavra = (w) => {
+    let v = larguras.get(w);
+    if (v === undefined) larguras.set(w, (v = w ? medir(w, 1000) : 0));
+    return v;
+  };
+  font.widthOfTextAtSize = (s, size) => {
+    const partes = s.split(" ");
+    let total = (partes.length - 1) * palavra("\u0020");
+    for (const w of partes) total += palavra(w);
+    return (total * size) / 1000;
+  };
+  return font;
+}
+
 /**
  * Fontes do relatório. `spec` = { reg, semi, bold, light?, display?, italic?, std } com nomes
  * lógicos do backend (read_system_font); sem elas, usa a fonte padrão do PDF de `std`
@@ -1996,7 +1706,7 @@ async function preparePhoto(bytes, gray = false) {
 export async function loadFonts(doc, StandardFonts, spec = { reg: "segoeui.ttf", semi: "seguisb.ttf", bold: "segoeuib.ttf", std: "Helvetica" }) {
   try {
     doc.registerFontkit(window.fontkit);
-    const embed = async (name) => doc.embedFont(await api.readSystemFont(name), { subset: true });
+    const embed = async (name) => comLarguraEmCache(await doc.embedFont(await lerFonte(name), { subset: true }));
     const [reg, semi, bold] = await Promise.all([embed(spec.reg), embed(spec.semi), embed(spec.bold)]);
     // pesos extras: se faltarem neste sistema, usa os principais
     const opt = async (name, fb) => (name ? embed(name).catch(() => fb) : fb);
@@ -2012,25 +1722,32 @@ export async function loadFonts(doc, StandardFonts, spec = { reg: "segoeui.ttf",
   }
 }
 
-/** Normaliza espaços e, com fontes padrão (WinAnsi), troca caracteres sem glifo. */
+/** Troca para caracteres que a fonte não tem (em vez de um quadradinho vazio). */
+const PARECIDOS = { "→": "->", "≥": ">=", "≤": "<=", "−": "-", "≈": "~", "∆": "Δ", "∑": "Σ", "◦": "º", "✓": "x" };
+
+/** Normaliza espaços e troca caracteres sem glifo na fonte. */
 export function makeSanitizer(F) {
-  const cache = new Map();
+  const glifos = new Map(); // fonte -> (caractere -> o que desenhar)
+  const temGlifo = (font, ch) => {
+    if (!F.standard) return font.embedder.font.hasGlyphForCodePoint(ch.codePointAt(0));
+    try {
+      font.encodeText(ch);
+      return true;
+    } catch {
+      return false;
+    }
+  };
   return (s, font) => {
-    s = String(s ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ");
-    if (!F.standard) return s;
+    s = String(s ?? "").replace(/[\u00ad\u200b-\u200f\ufeff]/g, "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ");
+    const usadas = glifos.get(font) || glifos.set(font, new Map()).get(font);
     let out = "";
     for (const ch of s) {
-      let ok = cache.get(ch);
-      if (ok === undefined) {
-        try {
-          font.encodeText(ch);
-          ok = true;
-        } catch {
-          ok = false;
-        }
-        cache.set(ch, ok);
+      let v = usadas.get(ch);
+      if (v === undefined) {
+        v = temGlifo(font, ch) ? ch : [...(PARECIDOS[ch] || "?")].every((c) => temGlifo(font, c)) ? PARECIDOS[ch] || "?" : "?";
+        usadas.set(ch, v);
       }
-      out += ok ? ch : "?";
+      out += v;
     }
     return out;
   };

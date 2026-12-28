@@ -3,6 +3,7 @@
 
 import { api } from "../../api.js";
 import { escapeHtml, showToast } from "../../utils.js";
+import { icone } from "../../icons.js";
 
 const TOOL_ID = "lattes_export";
 const XML_KEY = "lattes_export_xml";
@@ -64,7 +65,7 @@ async function salvar(view, st) {
     const r = await api.exportLattesSalvar(itens, st.xmlPath || null);
     if (r) {
       st.salvo = r;
-      showToast(`XML gerado com ${fmt(r.itens)} itens.`, "success");
+      showToast(`XML gerado com ${fmt(r.itens)} ${r.itens === 1 ? "item" : "itens"}.`, "success");
     }
   } catch (e) {
     showToast(String(e), "error", 8000);
@@ -103,11 +104,11 @@ export function renderLattesExportTool(view) {
       <div class="ql-step">
         <div>
           <b>1. XML atual do seu currículo</b>
-          <p>${st.xmlPath ? `<span class="mono">${escapeHtml(st.xmlPath)}</span>` : "O da pasta do currículo."} Baixe o mais recente no Lattes (Menu › Exportar › XML); o .zip serve. Ele é usado para saber o que já está lá e para numerar os itens novos.</p>
+          <p>${st.xmlPath ? `<span class="mono">${escapeHtml(st.xmlPath)}</span>` : "Usa o XML da pasta do currículo."} Baixe o mais recente no Lattes (Menu › Exportar › XML; o .zip serve).</p>
         </div>
         <div class="ql-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="lx-xml">📂 Escolher XML ou .zip…</button>
-          ${st.xmlPath ? `<button type="button" class="btn btn-secondary btn-sm" id="lx-xml-clear" title="Usar o XML da pasta do currículo">✕</button>` : ""}
+          <button type="button" class="btn btn-secondary btn-sm" id="lx-xml">Escolher XML ou .zip</button>
+          ${st.xmlPath ? `<button type="button" class="btn btn-secondary btn-sm" id="lx-xml-clear" title="Usar o XML da pasta do currículo" aria-label="Usar o XML padrão">${icone("close", 16)}</button>` : ""}
         </div>
       </div>
 
@@ -130,23 +131,23 @@ export function renderLattesExportTool(view) {
           </div>
         </div>
         <div class="ql-actions">
-          <button type="button" class="btn btn-primary btn-sm" id="lx-listar" ${st.loading ? "disabled" : ""}>${st.loading ? "Conferindo…" : "🔎 Listar registros"}</button>
+          <button type="button" class="btn ${res ? "btn-secondary" : "btn-primary"} btn-sm" id="lx-listar" ${st.loading ? "disabled" : ""}>${st.loading ? "Conferindo…" : "Listar registros"}</button>
         </div>
       </div>
 
       ${res ? `
       <div class="ql-tiles">
         <div class="pd-tile good"><b>${fmt(nSel)}</b><span>selecionados para o XML</span></div>
-        <div class="pd-tile ${fora.length ? "bad" : "good"}"><b>${fmt(fora.length)}</b><span>sem lugar no Importar do Lattes</span></div>
+        ${fora.length ? `<div class="pd-tile bad"><b>${fmt(fora.length)}</b><span>sem lugar no Importar do Lattes</span></div>` : ""}
       </div>
       ${porDestino.size ? `<p class="lx-resumo">${[...porDestino].map(([d, n]) => `<span><b>${fmt(n)}</b> ${escapeHtml(d)}</span>`).join("")}</p>` : ""}
 
       <div class="pd-toolbar">
-        <div class="pd-search"><input type="search" id="lx-busca" class="form-input" placeholder="Buscar por título, tipo ou ano…" value="${escapeHtml(st.query)}" aria-label="Buscar registros" /></div>
+        <div class="pd-search"><input type="search" id="lx-busca" class="form-input" placeholder="Buscar por título, tipo ou ano" value="${escapeHtml(st.query)}" aria-label="Buscar registros" /></div>
         <div class="pd-toolbar-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="lx-todos">✓ Marcar todos</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="lx-todos">Marcar todos</button>
           <button type="button" class="btn btn-secondary btn-sm" id="lx-nenhum">Desmarcar</button>
-          <button type="button" class="btn btn-primary btn-sm" id="lx-salvar" ${nSel && !st.saving ? "" : "disabled"}>${st.saving ? "Gerando…" : `💾 Gerar XML (${fmt(nSel)})`}</button>
+          <button type="button" class="btn btn-primary btn-sm" id="lx-salvar" ${nSel && !st.saving ? "" : "disabled"}>${st.saving ? "Gerando…" : `Gerar XML (${fmt(nSel)})`}</button>
         </div>
       </div>
 
@@ -158,23 +159,23 @@ export function renderLattesExportTool(view) {
               return `<tr class="${ok ? "" : "lx-fora"}">
                 <td><input type="checkbox" data-sel="${escapeHtml(key(c))}" ${ok ? "" : "disabled"} ${st.sel.has(key(c)) ? "checked" : ""} aria-label="Incluir no XML"></td>
                 <td><div class="pd-title">${escapeHtml(c.titulo || "(sem título)")}</div>
-                  <div class="pd-meta">${[CAT_LABEL[c.category], c.tipo, c.ano ?? "sem ano", c.alterado ? `alterado em ${c.alterado.slice(0, 10).split("-").reverse().join("/")}` : ""].filter(Boolean).map((x) => escapeHtml(String(x))).join(" · ")}</div></td>
-                <td>${c.destino ? escapeHtml(c.destino) : "—"}</td>
+                  <div class="pd-meta">${[CAT_LABEL[c.category], c.tipo, c.ano ?? "sem ano", c.alterado ? `alterado em ${c.alterado.slice(0, 10).split("-").reverse().join("/")}` : ""].filter(Boolean).map((x) => escapeHtml(String(x))).join(", ")}</div></td>
+                <td>${c.destino ? escapeHtml(c.destino) : ""}</td>
                 <td class="pd-meta">${c.aviso ? escapeHtml(c.aviso) : ""}</td>
               </tr>`;
             }).join("")}</tbody></table></div>
           ${rows.length > shown.length ? `<p class="pd-more">Mostrando ${shown.length} de ${fmt(rows.length)}.</p>` : ""}`
-        : `<p class="pd-empty">${st.modo === "ausentes" ? "Tudo o que está no app já está no Lattes, nesses filtros." : "Nenhum registro nesses filtros."}</p>`}
+        : `<p class="pd-empty">${st.modo === "ausentes" ? "Tudo o que está no app já está no Lattes nesses filtros." : "Nenhum registro nesses filtros. Ajuste o período ou as categorias."}</p>`}
       ` : ""}
 
       ${salvo ? `
       <div class="ql-step lx-pronto">
         <div>
-          <b>✅ XML gerado: ${fmt(salvo.itens)} itens</b>
+          <b>XML gerado: ${fmt(salvo.itens)} ${salvo.itens === 1 ? "item" : "itens"}</b>
           <p class="mono">${escapeHtml(salvo.path)}</p>
-          ${salvo.avisos?.length ? `<details><summary>${fmt(salvo.avisos.length)} aviso(s)</summary><ul>${salvo.avisos.map((a) => `<li>${escapeHtml(a)}</li>`).join("")}</ul></details>` : ""}
+          ${salvo.avisos?.length ? `<details><summary>${fmt(salvo.avisos.length)} ${salvo.avisos.length === 1 ? "aviso" : "avisos"}</summary><ul>${salvo.avisos.map((a) => `<li>${escapeHtml(a)}</li>`).join("")}</ul></details>` : ""}
         </div>
-        <div class="ql-actions"><button type="button" class="btn btn-secondary btn-sm" id="lx-pasta">📁 Mostrar na pasta</button></div>
+        <div class="ql-actions"><button type="button" class="btn btn-secondary btn-sm" id="lx-pasta">Mostrar na pasta</button></div>
       </div>` : ""}
 
       <details class="lx-ajuda" ${salvo ? "open" : ""}>
@@ -191,8 +192,8 @@ export function renderLattesExportTool(view) {
     </div>`;
 
   view.shell(
-    "Exportar para o Lattes (XML)",
-    "Gera o arquivo para o Importar do Currículo Lattes com o que você cadastrou aqui: tudo, um período, os alterados desde uma data ou só o que falta lá.",
+    "Exportar para o Lattes",
+    "",
     body
   );
 

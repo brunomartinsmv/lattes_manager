@@ -2,19 +2,20 @@
 
 import { api } from "../../api.js";
 import { escapeHtml, showToast } from "../../utils.js";
+import { icone } from "../../icons.js";
 
 const OA_META = {
-  gold: { label: "Gold OA", color: "#f59e0b", bg: "rgba(245,158,11,0.16)" },
-  green: { label: "Green OA", color: "#10b981", bg: "rgba(16,185,129,0.16)" },
-  hybrid: { label: "Hybrid OA", color: "#3b82f6", bg: "rgba(59,130,246,0.16)" },
-  bronze: { label: "Bronze OA", color: "#d97706", bg: "rgba(217,119,6,0.16)" },
-  closed: { label: "Fechado", color: "#94a3b8", bg: "rgba(148,163,184,0.16)" },
+  gold: { label: "Gold OA", color: "#f59e0b" },
+  green: { label: "Green OA", color: "#10b981" },
+  hybrid: { label: "Hybrid OA", color: "#3b82f6" },
+  bronze: { label: "Bronze OA", color: "#d97706" },
+  closed: { label: "Fechado", color: "#94a3b8" },
 };
 
 function oaBadge(status) {
   const key = (status || "closed").toLowerCase();
   const meta = OA_META[key] || OA_META.closed;
-  return `<span class="badge" style="background:${meta.bg}; color:${meta.color};">${escapeHtml(meta.label)}</span>`;
+  return `<span class="badge" style="color:${meta.color};">${escapeHtml(meta.label)}</span>`;
 }
 
 // ==========================================
@@ -44,14 +45,14 @@ export function renderOpenAlexTool(view) {
   const r = st.report;
   let bodyHtml = `
     <div class="tl-bar" style="flex-wrap:wrap; gap:12px; align-items:center;">
-      <label style="display:flex; align-items:center; gap:7px; font-size:13px; cursor:pointer;">
+      <label style="display:flex; align-items:center; gap:8px; font-size:var(--t-m); cursor:pointer;">
         <input type="checkbox" id="oa-update-db" ${st.updateDb ? "checked" : ""} />
         Atualizar citações na tabela Produções
       </label>
       <div style="flex:1"></div>
-      ${r?.synced_at ? `<span style="font-size:12px; color:var(--text-secondary);">Última sincronização: <b>${escapeHtml(r.synced_at)}</b></span>` : ""}
+      ${r?.synced_at ? `<span style="font-size:var(--t-s); color:var(--text-secondary);">Última sincronização: <b>${escapeHtml(r.synced_at)}</b></span>` : ""}
       <button type="button" class="btn btn-primary btn-sm" id="oa-sync-btn" ${st.openalexSyncing ? "disabled" : ""}>
-        ${st.openalexSyncing ? "⏳ Consultando OpenAlex..." : "📈 Sincronizar com OpenAlex (Grátis)"}
+        ${st.openalexSyncing ? "Consultando OpenAlex…" : "Sincronizar com OpenAlex"}
       </button>
     </div>
   `;
@@ -59,8 +60,7 @@ export function renderOpenAlexTool(view) {
   if (!r) {
     bodyHtml += `
       <div class="tl-empty">
-        <p style="margin:0 0 8px;">Consulte a base aberta da <b>OpenAlex</b> usando os DOIs já cadastrados em <b>Produções</b> — sem precisar de chave paga da SerpApi.</p>
-        <p style="margin:0; font-size:12.5px; color:var(--text-secondary);">Você obtém contagem de citações, Índice h, i10, evolução anual, status de Acesso Aberto (com link de PDF), ISSN dos periódicos e ranking de coautores/instituições.</p>
+        <p style="margin:0;">Consulte a OpenAlex usando os DOIs cadastrados em Produções para obter citações, índice h, acesso aberto e coautores.</p>
       </div>
     `;
   } else {
@@ -74,8 +74,8 @@ export function renderOpenAlexTool(view) {
     const oaPct = r.matched_count > 0 ? Math.round((oaTotal / r.matched_count) * 100) : 0;
 
     const errsHtml = r.errors?.length
-      ? `<div style="margin:8px 0; padding:8px 12px; border-radius:8px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); font-size:12px; color:var(--warning,#f59e0b);">
-          <b>Avisos:</b> ${escapeHtml(r.errors.slice(0, 3).join(" | "))}
+      ? `<div style="margin:8px 0; padding:8px 12px; border-radius:var(--radius-md); background:var(--surface-2); border:1px solid var(--border-light); font-size:var(--t-s); color:var(--warning,#f59e0b);">
+          <b>Avisos:</b> ${escapeHtml(r.errors.slice(0, 3).join(", "))}
         </div>`
       : "";
 
@@ -94,84 +94,94 @@ export function renderOpenAlexTool(view) {
       return true;
     });
 
+    const oaPills = ["gold", "green", "hybrid", "bronze", "closed"].filter((k) => oaMap[k] > 0);
+    const topCoauthors = (r.top_coauthors || []).slice(0, 8);
+    const topInsts = (r.top_institutions || []).slice(0, 8);
+
     bodyHtml += `
       ${errsHtml}
       <div class="tm-stats-grid" style="margin-top:12px;">
         <div class="tm-stat-card tm-stat-unchanged">
           <b>${r.total_citations}</b>
-          <span>Total de Citações (${r.matched_count}/${r.total_with_doi} DOIs)</span>
+          <span>Total de citações (${r.matched_count}/${r.total_with_doi} DOIs)</span>
         </div>
         <div class="tm-stat-card tm-stat-added">
           <b>h = ${r.h_index}</b>
-          <span>Índice h (OpenAlex)</span>
+          <span>Índice h</span>
         </div>
         <div class="tm-stat-card tm-stat-modified">
           <b>i10 = ${r.i10_index}</b>
           <span>Artigos com ≥ 10 citações</span>
         </div>
-        <div class="tm-stat-card" style="border-color:rgba(16,185,129,0.35);">
+        <div class="tm-stat-card">
           <b>${oaPct}%</b>
-          <span>Acesso Aberto (${oaTotal} OA / ${closed} fech.)</span>
+          <span>Acesso aberto (${oaTotal} abertos, ${closed} fechados)</span>
         </div>
       </div>
 
+      ${oaPills.length ? `
       <div style="display:flex; flex-wrap:wrap; gap:8px; margin:12px 0;">
-        ${["gold", "green", "hybrid", "bronze", "closed"].map((k) => {
+        ${oaPills.map((k) => {
           const m = OA_META[k];
-          return `<span class="oa-pill" style="background:${m.bg}; color:${m.color};">${m.label}: <b>${oaMap[k] || 0}</b></span>`;
+          return `<span class="oa-pill" style="color:${m.color};">${m.label}: <b>${oaMap[k]}</b></span>`;
         }).join("")}
-      </div>
+      </div>` : ""}
 
+      ${years.length || topCoauthors.length || topInsts.length ? `
       <div class="xc-two-col">
-        <div style="border:1px solid var(--border-light); border-radius:10px; padding:12px 14px; background:var(--surface-2);">
-          <b style="font-size:13px; display:block; margin-bottom:10px;">📅 Evolução Anual de Citações</b>
-          ${years.length ? years.map((y) => {
+        ${years.length ? `
+        <div style="border:1px solid var(--border-light); border-radius:var(--radius-lg); padding:12px 16px; background:var(--surface-2);">
+          <b style="font-size:var(--t-m); display:block; margin-bottom:12px;">Evolução anual de citações</b>
+          ${years.map((y) => {
             const pct = Math.round(((y.citations || 0) / maxYearCite) * 100);
             return `<div class="oa-bar-row">
-              <span class="mono" style="width:42px; font-size:12px;">${y.year}</span>
+              <span class="mono" style="width:42px; font-size:var(--t-s);">${y.year}</span>
               <div class="oa-bar-track"><div class="oa-bar-fill" style="width:${pct}%"></div></div>
-              <span class="mono" style="width:44px; text-align:right; font-size:12px; font-weight:700;">${y.citations}</span>
+              <span class="mono" style="width:44px; text-align:right; font-size:var(--t-s); font-weight:600;">${y.citations}</span>
             </div>`;
-          }).join("") : `<div style="font-size:12px; color:var(--text-secondary);">Sem histórico anual retornado para os DOIs.</div>`}
-        </div>
+          }).join("")}
+        </div>` : ""}
 
-        <div style="border:1px solid var(--border-light); border-radius:10px; padding:12px 14px; background:var(--surface-2); display:flex; flex-direction:column; gap:12px;">
+        ${topCoauthors.length || topInsts.length ? `
+        <div style="border:1px solid var(--border-light); border-radius:var(--radius-lg); padding:12px 16px; background:var(--surface-2); display:flex; flex-direction:column; gap:12px;">
+          ${topCoauthors.length ? `
           <div>
-            <b style="font-size:13px; display:block; margin-bottom:6px;">👥 Principais Coautores</b>
-            <div style="display:flex; flex-wrap:wrap; gap:6px;">
-              ${(r.top_coauthors || []).slice(0, 8).map((c) =>
+            <b style="font-size:var(--t-m); display:block; margin-bottom:8px;">Principais coautores</b>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              ${topCoauthors.map((c) =>
                 `<span class="badge" style="background:var(--surface-3); color:var(--text-primary); border:1px solid var(--border-light);">${escapeHtml(c.name)} <b class="mono">(${c.count})</b></span>`
-              ).join("") || `<span style="font-size:12px; color:var(--text-secondary);">—</span>`}
+              ).join("")}
             </div>
-          </div>
+          </div>` : ""}
+          ${topInsts.length ? `
           <div>
-            <b style="font-size:13px; display:block; margin-bottom:6px;">🏛️ Principais Instituições Parceiras</b>
-            <div style="display:flex; flex-wrap:wrap; gap:6px;">
-              ${(r.top_institutions || []).slice(0, 8).map((c) =>
+            <b style="font-size:var(--t-m); display:block; margin-bottom:8px;">Principais instituições</b>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              ${topInsts.map((c) =>
                 `<span class="badge" style="background:var(--surface-3); color:var(--text-primary); border:1px solid var(--border-light);">${escapeHtml(c.name)} <b class="mono">(${c.count})</b></span>`
-              ).join("") || `<span style="font-size:12px; color:var(--text-secondary);">—</span>`}
+              ).join("")}
             </div>
-          </div>
-        </div>
-      </div>
+          </div>` : ""}
+        </div>` : ""}
+      </div>` : ""}
 
-      <div class="tl-bar" style="flex-wrap:wrap; gap:10px; margin-top:14px;">
+      <div class="tl-bar" style="flex-wrap:wrap; gap:12px; margin-top:16px;">
         <div class="seg tl-seg">
           <button type="button" data-oa-filter="all" class="${st.oaFilter === "all" ? "on" : ""}">Todos (${(r.items || []).length})</button>
-          <button type="button" data-oa-filter="oa" class="${st.oaFilter === "oa" ? "on" : ""}">🔓 Acesso Aberto (${oaTotal})</button>
-          <button type="button" data-oa-filter="closed" class="${st.oaFilter === "closed" ? "on" : ""}">🔒 Fechado (${closed})</button>
+          <button type="button" data-oa-filter="oa" class="${st.oaFilter === "oa" ? "on" : ""}">Acesso aberto (${oaTotal})</button>
+          <button type="button" data-oa-filter="closed" class="${st.oaFilter === "closed" ? "on" : ""}">Fechado (${closed})</button>
         </div>
-        <input type="text" id="oa-search" class="form-input" value="${escapeHtml(st.query)}" placeholder="Filtrar por título, revista, ISSN ou DOI..." style="flex:1; min-width:200px; height:32px;" />
+        <input type="text" id="oa-search" class="form-input" value="${escapeHtml(st.query)}" placeholder="Filtrar por título, revista, ISSN ou DOI" style="flex:1; min-width:200px; height:32px;" />
       </div>
 
-      <div class="tl-table" style="max-height:420px; margin-top:6px;">
+      <div class="tl-table" style="max-height:420px; margin-top:8px;">
         ${filteredItems.length ? `
           <table class="data-table">
             <thead>
               <tr>
                 <th style="width:64px;">Ano</th>
                 <th>Título</th>
-                <th style="width:220px;">Periódico / ISSN</th>
+                <th style="width:220px;">Periódico</th>
                 <th style="width:110px;">Acesso</th>
                 <th style="width:92px; text-align:right;">Citações</th>
                 <th style="width:96px; text-align:right;">Links</th>
@@ -181,36 +191,36 @@ export function renderOpenAlexTool(view) {
               ${filteredItems.map((it) => {
                 const delta = it.citations_before != null ? it.citations_after - it.citations_before : null;
                 const deltaTag = delta && delta !== 0
-                  ? `<span style="font-size:11px; color:${delta > 0 ? "#10b981" : "#f59e0b"};">(${delta > 0 ? `+${delta}` : delta})</span>`
+                  ? `<span style="font-size:var(--t-s); color:${delta > 0 ? "#10b981" : "#f59e0b"};">(${delta > 0 ? `+${delta}` : delta})</span>`
                   : "";
                 return `<tr>
-                  <td class="mono">${it.ano || "—"}</td>
+                  <td class="mono">${it.ano || ""}</td>
                   <td>
                     <div style="font-weight:600;">${escapeHtml(it.titulo)}</div>
-                    <div class="mono" style="font-size:11px; color:var(--text-secondary);">${escapeHtml(it.doi)}</div>
+                    <div class="mono" style="font-size:var(--t-s); color:var(--text-secondary);">${escapeHtml(it.doi)}</div>
                   </td>
                   <td>
-                    <div style="font-size:12.5px;">${escapeHtml(it.journal || "—")}</div>
-                    ${it.issn ? `<div class="mono" style="font-size:11px; color:var(--text-secondary);">ISSN ${escapeHtml(it.issn)}</div>` : ""}
+                    <div style="font-size:var(--t-s);">${escapeHtml(it.journal || "")}</div>
+                    ${it.issn ? `<div class="mono" style="font-size:var(--t-s); color:var(--text-secondary);">ISSN ${escapeHtml(it.issn)}</div>` : ""}
                   </td>
                   <td>${oaBadge(it.oa_status)}</td>
                   <td style="text-align:right;" class="mono"><b>${it.citations_after}</b> ${deltaTag}</td>
                   <td style="text-align:right; white-space:nowrap;">
-                    ${it.oa_pdf_url ? `<button type="button" class="ibtn" data-oa-pdf="${escapeHtml(it.oa_pdf_url)}" title="Abrir PDF em acesso aberto">📄</button>` : ""}
-                    <button type="button" class="ibtn" data-oa-doi="${escapeHtml(it.doi)}" title="Abrir DOI no navegador">↗</button>
+                    ${it.oa_pdf_url ? `<button type="button" class="ibtn" data-oa-pdf="${escapeHtml(it.oa_pdf_url)}" title="Abrir PDF em acesso aberto" aria-label="Abrir PDF">${icone("doc", 16)}</button>` : ""}
+                    <button type="button" class="ibtn" data-oa-doi="${escapeHtml(it.doi)}" title="Abrir DOI no navegador" aria-label="Abrir DOI">${icone("external", 16)}</button>
                   </td>
                 </tr>`;
               }).join("")}
             </tbody>
           </table>
-        ` : `<div class="tl-empty">Nenhum artigo encontrado para este filtro.</div>`}
+        ` : `<div class="tl-empty">Nenhum artigo neste filtro. Limpe a busca ou troque o filtro de acesso.</div>`}
       </div>
     `;
   }
 
   view.shell(
-    "Métricas OpenAlex (Gratuitas / Sem API Key)",
-    "Citações, índice h, acesso aberto (OA), ISSN e colaboração científica via API aberta da OpenAlex.",
+    "Métricas do OpenAlex",
+    "",
     bodyHtml
   );
 
@@ -230,7 +240,7 @@ export function renderOpenAlexTool(view) {
         await view.onChanged();
       }
       showToast(
-        `OpenAlex: ${rep.matched_count}/${rep.total_with_doi} DOIs localizados · ${rep.updated_citations_count} registro(s) atualizado(s)!`,
+        `OpenAlex: ${rep.matched_count}/${rep.total_with_doi} DOIs localizados, ${rep.updated_citations_count} ${rep.updated_citations_count === 1 ? "registro atualizado" : "registros atualizados"}.`,
         "success",
         4000
       );
@@ -326,12 +336,21 @@ export function renderOrcidSyncTool(view) {
   };
 
   const r = st.report;
+  const q = (st.query || "").trim().toLowerCase();
+  const indexedWorks = r ? (r.works || []).map((w, i) => ({ ...w, _idx: i })) : [];
+  const visibleOnlyOrcid = indexedWorks.filter((w) => {
+    if (w.status !== "only_orcid") return false;
+    if (!q) return true;
+    return `${w.titulo || ""} ${w.journal || ""} ${w.doi || ""} ${w.tipo || ""} ${w.ano || ""}`.toLowerCase().includes(q);
+  });
+  const hasImportPrimary = Boolean(r && st.tab === "only_orcid" && visibleOnlyOrcid.length > 0);
+
   let bodyHtml = `
-    <div class="tl-bar" style="flex-wrap:wrap; gap:10px; align-items:center;">
-      <label for="or-input" style="font-size:13px; font-weight:600;">ORCID:</label>
+    <div class="tl-bar" style="flex-wrap:wrap; gap:12px; align-items:center;">
+      <label for="or-input" style="font-size:var(--t-m); font-weight:600;">ORCID:</label>
       <input type="text" id="or-input" class="form-input mono" value="${escapeHtml(st.orcidInput)}" placeholder="0000-0000-0000-0000 ou https://orcid.org/..." style="flex:1; min-width:260px; max-width:420px; height:34px;" />
-      <button type="button" class="btn btn-primary btn-sm" id="or-sync-btn" ${st.orcidSyncing ? "disabled" : ""}>
-        ${st.orcidSyncing ? "⏳ Consultando ORCID..." : "🆔 Consultar e Cruzar com ORCID"}
+      <button type="button" class="btn ${hasImportPrimary ? "btn-secondary" : "btn-primary"} btn-sm" id="or-sync-btn" ${st.orcidSyncing ? "disabled" : ""}>
+        ${st.orcidSyncing ? "Consultando ORCID…" : "Consultar ORCID"}
       </button>
     </div>
   `;
@@ -339,18 +358,10 @@ export function renderOrcidSyncTool(view) {
   if (!r) {
     bodyHtml += `
       <div class="tl-empty">
-        <p style="margin:0 0 6px;">Consulta diretamente a API pública do <b>ORCID</b> (sem senha ou chave paga) e compara com sua tabela de <b>Produções</b>.</p>
-        <p style="margin:0; font-size:12.5px; color:var(--text-secondary);">Identifique rapidamente artigos que estão no ORCID e faltam no Lattes Manager (para importar em lote) e DOIs presentes apenas no banco local.</p>
+        <p style="margin:0;">Informe seu ORCID acima para comparar suas produções com o banco local.</p>
       </div>
     `;
   } else {
-    const q = (st.query || "").trim().toLowerCase();
-    const indexedWorks = (r.works || []).map((w, i) => ({ ...w, _idx: i }));
-    const visibleOnlyOrcid = indexedWorks.filter((w) => {
-      if (w.status !== "only_orcid") return false;
-      if (!q) return true;
-      return `${w.titulo || ""} ${w.journal || ""} ${w.doi || ""} ${w.tipo || ""} ${w.ano || ""}`.toLowerCase().includes(q);
-    });
     const visibleMatched = indexedWorks.filter((w) => {
       if (w.status !== "matched") return false;
       if (!q) return true;
@@ -368,14 +379,14 @@ export function renderOrcidSyncTool(view) {
     if (st.tab === "only_orcid") {
       tabBody = `
         ${visibleOnlyOrcid.length ? `
-          <div class="tl-bar" style="flex-wrap:wrap; gap:10px; margin-bottom:8px; background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.25); border-radius:8px; padding:8px 12px;">
-            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
+          <div class="tl-bar" style="flex-wrap:wrap; gap:12px; margin-bottom:8px; background:var(--surface-2); border:1px solid var(--border-light); border-radius:var(--radius-md); padding:8px 12px;">
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:var(--t-m);">
               <input type="checkbox" id="or-sel-all" ${allVisSel ? "checked" : ""} />
-              Selecionar todos os ${visibleOnlyOrcid.length} item(ns) visíveis
+              Selecionar ${visibleOnlyOrcid.length === 1 ? "o item visível" : `todos os ${visibleOnlyOrcid.length} itens visíveis`}
             </label>
             <div style="flex:1"></div>
             <button type="button" class="btn btn-primary btn-sm" id="or-import-sel" ${st.selectedIndices.size === 0 || st.importing ? "disabled" : ""}>
-              ${st.importing ? "⏳ Importando..." : `📥 Importar ${st.selectedIndices.size} selecionado(s) para Produções`}
+              ${st.importing ? "Importando…" : `Importar selecionados (${st.selectedIndices.size})`}
             </button>
           </div>
           <div class="tl-table" style="max-height:430px;">
@@ -385,39 +396,39 @@ export function renderOrcidSyncTool(view) {
                   <th style="width:34px;"></th>
                   <th style="width:68px;">Ano</th>
                   <th style="width:165px;">Tipo</th>
-                  <th>Título / Periódico / DOI</th>
+                  <th>Título</th>
                   <th style="width:92px; text-align:right;">Ações</th>
                 </tr>
               </thead>
               <tbody>
                 ${visibleOnlyOrcid.map((w) => `<tr>
                   <td><input type="checkbox" data-or-chk="${w._idx}" ${st.selectedIndices.has(w._idx) ? "checked" : ""} /></td>
-                  <td class="mono">${w.ano || "—"}</td>
+                  <td class="mono">${w.ano || ""}</td>
                   <td><span class="badge badge-tipo">${escapeHtml(w.tipo)}</span></td>
                   <td>
                     <div style="font-weight:600;">${escapeHtml(w.titulo)}</div>
-                    <div style="font-size:11.5px; color:var(--text-secondary); display:flex; gap:10px; flex-wrap:wrap; margin-top:2px;">
+                    <div style="font-size:var(--t-s); color:var(--text-secondary); display:flex; gap:12px; flex-wrap:wrap; margin-top:2px;">
                       ${w.journal ? `<span>${escapeHtml(w.journal)}</span>` : ""}
                       ${w.doi ? `<span class="mono">DOI: ${escapeHtml(w.doi)}</span>` : ""}
                     </div>
                   </td>
                   <td style="text-align:right; white-space:nowrap;">
-                    ${w.doi ? `<button type="button" class="ibtn" data-or-open-doi="${escapeHtml(w.doi)}" title="Abrir DOI">↗</button>` : ""}
-                    <button type="button" class="ibtn" data-or-import-one="${w._idx}" title="Importar para Produções">📥</button>
+                    ${w.doi ? `<button type="button" class="ibtn" data-or-open-doi="${escapeHtml(w.doi)}" title="Abrir DOI" aria-label="Abrir DOI">${icone("external", 16)}</button>` : ""}
+                    <button type="button" class="ibtn" data-or-import-one="${w._idx}" title="Importar para Produções" aria-label="Importar">${icone("download", 16)}</button>
                   </td>
                 </tr>`).join("")}
               </tbody>
             </table>
           </div>
-        ` : `<div class="tl-empty">✅ Nenhuma obra pendente no ORCID para este filtro!</div>`}
+        ` : `<div class="tl-empty">Nenhuma obra pendente no ORCID neste filtro.</div>`}
       `;
     } else if (st.tab === "only_db") {
       tabBody = `
         ${dbOnlyDois.length ? `
           <div class="tl-bar" style="margin-bottom:8px;">
-            <span style="font-size:12.5px; color:var(--text-secondary);">${dbOnlyDois.length} registro(s) com DOI disponíveis para adicionar ao ORCID.</span>
+            <span style="font-size:var(--t-s); color:var(--text-secondary);">${dbOnlyDois.length} ${dbOnlyDois.length === 1 ? "registro com DOI disponível" : "registros com DOI disponíveis"} para levar ao ORCID.</span>
             <div style="flex:1"></div>
-            <button type="button" class="btn btn-secondary btn-sm" id="or-copy-dois">📋 Copiar DOIs ausentes no ORCID (${dbOnlyDois.length})</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="or-copy-dois">Copiar DOIs (${dbOnlyDois.length})</button>
           </div>
         ` : ""}
         <div class="tl-table" style="max-height:430px;">
@@ -427,25 +438,25 @@ export function renderOrcidSyncTool(view) {
                 <tr>
                   <th style="width:68px;">Ano</th>
                   <th style="width:165px;">Tipo</th>
-                  <th>Título / Periódico</th>
+                  <th>Título</th>
                   <th style="width:200px;">DOI</th>
                 </tr>
               </thead>
               <tbody>
                 ${visibleOnlyDb.slice(0, 500).map((it) => `<tr>
-                  <td class="mono">${it.ano || "—"}</td>
+                  <td class="mono">${it.ano || ""}</td>
                   <td><span class="badge badge-tipo">${escapeHtml(it.tipo || "Produção")}</span></td>
                   <td>
                     <div style="font-weight:600;">${escapeHtml(it.titulo)}</div>
-                    ${it.journal ? `<div style="font-size:11.5px; color:var(--text-secondary);">${escapeHtml(it.journal)}</div>` : ""}
+                    ${it.journal ? `<div style="font-size:var(--t-s); color:var(--text-secondary);">${escapeHtml(it.journal)}</div>` : ""}
                   </td>
-                  <td class="mono" style="font-size:11.5px;">
-                    ${it.doi ? `<button type="button" class="ibtn" data-or-open-doi="${escapeHtml(it.doi)}" title="Abrir DOI">↗</button> ${escapeHtml(it.doi)}` : "—"}
+                  <td class="mono" style="font-size:var(--t-s);">
+                    ${it.doi ? `<button type="button" class="ibtn" data-or-open-doi="${escapeHtml(it.doi)}" title="Abrir DOI" aria-label="Abrir DOI">${icone("external", 16)}</button> ${escapeHtml(it.doi)}` : ""}
                   </td>
                 </tr>`).join("")}
               </tbody>
             </table>
-          ` : `<div class="tl-empty">Nenhuma produção exclusiva do banco encontrada para este filtro.</div>`}
+          ` : `<div class="tl-empty">Nenhuma produção exclusiva do banco neste filtro.</div>`}
         </div>
       `;
     } else {
@@ -457,17 +468,17 @@ export function renderOrcidSyncTool(view) {
                 <tr>
                   <th style="width:68px;">Ano</th>
                   <th style="width:165px;">Tipo</th>
-                  <th>Título / Periódico / DOI</th>
+                  <th>Título</th>
                   <th style="width:84px; text-align:right;">Banco</th>
                 </tr>
               </thead>
               <tbody>
                 ${visibleMatched.map((w) => `<tr>
-                  <td class="mono">${w.ano || "—"}</td>
+                  <td class="mono">${w.ano || ""}</td>
                   <td><span class="badge badge-tipo">${escapeHtml(w.tipo)}</span></td>
                   <td>
                     <div style="font-weight:600;">${escapeHtml(w.titulo)}</div>
-                    <div style="font-size:11.5px; color:var(--text-secondary); display:flex; gap:10px; flex-wrap:wrap; margin-top:2px;">
+                    <div style="font-size:var(--t-s); color:var(--text-secondary); display:flex; gap:12px; flex-wrap:wrap; margin-top:2px;">
                       ${w.journal ? `<span>${escapeHtml(w.journal)}</span>` : ""}
                       ${w.doi ? `<span class="mono">${escapeHtml(w.doi)}</span>` : ""}
                     </div>
@@ -476,7 +487,7 @@ export function renderOrcidSyncTool(view) {
                 </tr>`).join("")}
               </tbody>
             </table>
-          ` : `<div class="tl-empty">Nenhuma obra em comum para este filtro.</div>`}
+          ` : `<div class="tl-empty">Nenhuma obra em comum neste filtro.</div>`}
         </div>
       `;
     }
@@ -489,25 +500,25 @@ export function renderOrcidSyncTool(view) {
         </div>
         <div class="tm-stat-card tm-stat-added" data-or-tab="matched" style="cursor:pointer;">
           <b>∩ ${r.matched_count}</b>
-          <span>Em Ambos (BD ∩ ORCID)</span>
+          <span>Em ambos</span>
         </div>
         <div class="tm-stat-card tm-stat-modified" data-or-tab="only_orcid" style="cursor:pointer;">
           <b>+${r.only_in_orcid_count}</b>
-          <span>Só no ORCID (Faltando no BD)</span>
+          <span>Só no ORCID</span>
         </div>
         <div class="tm-stat-card tm-stat-removed" data-or-tab="only_db" style="cursor:pointer;">
           <b>-${r.only_in_db_count}</b>
-          <span>Só no Banco (Ausentes no ORCID)</span>
+          <span>Só no banco</span>
         </div>
       </div>
 
-      <div class="tl-bar" style="flex-wrap:wrap; gap:10px; margin:12px 0 8px;">
+      <div class="tl-bar" style="flex-wrap:wrap; gap:12px; margin:12px 0 8px;">
         <div class="seg tl-seg">
-          <button type="button" data-or-tab="only_orcid" class="${st.tab === "only_orcid" ? "on" : ""}">🟡 Só no ORCID (${r.only_in_orcid_count})</button>
-          <button type="button" data-or-tab="only_db" class="${st.tab === "only_db" ? "on" : ""}">🔴 Só no Banco (${r.only_in_db_count})</button>
-          <button type="button" data-or-tab="matched" class="${st.tab === "matched" ? "on" : ""}">🟢 Em ambos (${r.matched_count})</button>
+          <button type="button" data-or-tab="only_orcid" class="${st.tab === "only_orcid" ? "on" : ""}">Só no ORCID (${r.only_in_orcid_count})</button>
+          <button type="button" data-or-tab="only_db" class="${st.tab === "only_db" ? "on" : ""}">Só no banco (${r.only_in_db_count})</button>
+          <button type="button" data-or-tab="matched" class="${st.tab === "matched" ? "on" : ""}">Em ambos (${r.matched_count})</button>
         </div>
-        <input type="text" id="or-search" class="form-input" value="${escapeHtml(st.query)}" placeholder="Filtrar por título, revista ou DOI..." style="flex:1; min-width:200px; height:32px;" />
+        <input type="text" id="or-search" class="form-input" value="${escapeHtml(st.query)}" placeholder="Filtrar por título, revista ou DOI" style="flex:1; min-width:200px; height:32px;" />
       </div>
 
       ${tabBody}
@@ -515,8 +526,8 @@ export function renderOrcidSyncTool(view) {
   }
 
   view.shell(
-    "Sincronizador ORCID (Banco de Dados × ORCID)",
-    "Compare suas produções do ORCID público com o banco de dados local e importe obras faltantes com 1 clique.",
+    "Comparar com o ORCID",
+    "",
     bodyHtml
   );
 
@@ -583,7 +594,7 @@ export function renderOrcidSyncTool(view) {
           null
         );
       }
-      showToast(`${items.length} produção(ões) importada(s) do ORCID!`, "success");
+      showToast(`${items.length} ${items.length === 1 ? "produção importada" : "produções importadas"} do ORCID.`, "success");
       if (view.onChanged) await view.onChanged();
       st.importing = false;
       await runSync(st.orcidInput);
@@ -598,7 +609,7 @@ export function renderOrcidSyncTool(view) {
     const btn = view.el.querySelector("#or-import-sel");
     if (btn) {
       btn.disabled = st.selectedIndices.size === 0 || st.importing;
-      btn.textContent = st.importing ? "⏳ Importando..." : `📥 Importar ${st.selectedIndices.size} selecionado(s) para Produções`;
+      btn.textContent = st.importing ? "Importando…" : `Importar selecionados (${st.selectedIndices.size})`;
     }
   };
 
@@ -645,9 +656,9 @@ export function renderOrcidSyncTool(view) {
     if (!dois.length) return;
     try {
       await navigator.clipboard.writeText(dois.join("\n"));
-      showToast(`${dois.length} DOI(s) copiado(s) para a área de transferência!`, "success", 3000);
+      showToast(`${dois.length} ${dois.length === 1 ? "DOI copiado" : "DOIs copiados"}.`, "success", 3000);
     } catch {
-      showToast("Falha ao copiar para a área de transferência", "error");
+      showToast("Falha ao copiar para a área de transferência.", "error");
     }
   });
 }

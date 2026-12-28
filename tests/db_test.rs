@@ -175,7 +175,7 @@ fn test_queries_and_stats() {
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].titulo.as_deref(), Some("Rust Microservices"));
 
-    let stats = queries::get_app_stats(&conn, "memory").unwrap();
+    let stats = queries::get_app_stats(&conn).unwrap();
     assert_eq!(stats.total_records, 1);
     assert!(stats.total_mappings >= 1);
 }

@@ -16,8 +16,9 @@ pub fn get_records_impl(
     let conn = db
         .lock()
         .map_err(|e| format!("Database lock failed: {}", e))?;
+    let category = &categoria_valida(&conn, category)?;
     queries::get_records(&conn, category, search, year, tipo)
-        .map_err(|e| format!("Failed to get records: {}", e))
+        .map_err(|e| format!("Falha ao buscar registros: {}", e))
 }
 
 /// Pasta de comprovantes válida: `5_producoes\artigos_completos\` (não o marcador "folder").
@@ -244,6 +245,65 @@ fn info_anexo_novo(data: &Value, origem: &Path) -> (Option<String>, Option<Strin
     (texto("description"), texto("nome"))
 }
 
+/// Mesma faixa que o formulário aceita.
+const ANOS: std::ops::RangeInclusive<i64> = 1900..=2100;
+
+fn validar_ano(campo: &str, v: &Value) -> Result<(), String> {
+    let n = match v {
+        Value::Null => return Ok(()),
+        Value::String(s) if s.trim().is_empty() => return Ok(()),
+        Value::String(s) => s.trim().parse().ok(),
+        v => v.as_i64(),
+    };
+    if n.is_some_and(|n| ANOS.contains(&n)) {
+        return Ok(());
+    }
+    let nome = match campo {
+        "ano_inicio" => "Ano de início",
+        "ano_fim" => "Ano de fim",
+        _ => "Ano",
+    };
+    let v = v.as_str().map_or_else(|| v.to_string(), str::to_string);
+    Err(format!(
+        "{nome} inválido: '{v}'. Informe um ano entre {} e {}",
+        ANOS.start(),
+        ANOS.end()
+    ))
+}
+
+fn validar_anos(data: &Value) -> Result<(), String> {
+    for campo in ["ano", "ano_inicio", "ano_fim"] {
+        if let Some(v) = data.get(campo) {
+            validar_ano(campo, v)?;
+        }
+    }
+    Ok(())
+}
+
+/// O registro diz alguma coisa além de ano, tipo e pasta?
+fn tem_conteudo(data: &Value) -> bool {
+    [
+        "titulo",
+        "descricao",
+        "instituicao",
+        "aluno",
+        "disciplina",
+        "curso",
+        "journal",
+        "identifier",
+        "url",
+        "file",
+        "path",
+    ]
+    .iter()
+    .any(|c| queries::json_str(data, c).is_some())
+        || data["attachments"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+}
+
+const SEM_CONTEUDO: &str = "Registro vazio: informe um título, uma descrição ou um comprovante";
+
 pub fn create_record_impl(
     db: &Mutex<Connection>,
     root_dir: &Path,
@@ -252,6 +312,20 @@ pub fn create_record_impl(
     source_file: Option<&str>,
     source_files: Option<&[String]>,
 ) -> Result<RecordDto, String> {
+    let category = &{
+        let conn = db
+            .lock()
+            .map_err(|e| format!("Database lock failed: {}", e))?;
+        categoria_valida(&conn, category)?
+    };
+    validar_anos(data)?;
+    let com_arquivo = match source_files {
+        Some(l) => l.iter().any(|f| !f.trim().is_empty()),
+        None => source_file.is_some_and(|f| !f.trim().is_empty()),
+    };
+    if !com_arquivo && !tem_conteudo(data) {
+        return Err(SEM_CONTEUDO.into());
+    }
     let data = &with_valid_folder(db, category, &with_clean_url(data)?, None)?;
     let mut files_to_attach: Vec<PathBuf> = Vec::new();
 
@@ -381,8 +455,16 @@ pub fn create_record_impl(
     let conn = db
         .lock()
         .map_err(|e| format!("Database lock failed: {}", e))?;
-    queries::insert_record(&conn, category, &data_clone, attached_file, attached_path)
-        .map_err(|e| format!("Falha ao inserir registro: {}", e))
+    let novo = queries::insert_record(&conn, category, &data_clone, attached_file, attached_path)
+        .map_err(|e| format!("Falha ao inserir registro: {}", e))?;
+    // o pedido pode trazer só campos que a categoria não tem ("titulo" em eventos): confere o gravado
+    let gravado = serde_json::to_value(&novo).map_err(|e| e.to_string())?;
+    if !tem_conteudo(&gravado) {
+        queries::delete_record(&conn, category, novo.id)
+            .map_err(|e| format!("Falha ao desfazer registro vazio: {}", e))?;
+        return Err(SEM_CONTEUDO.into());
+    }
+    Ok(novo)
 }
 
 pub fn update_record_impl(
@@ -394,13 +476,32 @@ pub fn update_record_impl(
     new_source_file: Option<&str>,
     new_source_files: Option<&[String]>,
 ) -> Result<RecordDto, String> {
-    let existing = {
+    let (category, existing) = {
         let conn = db
             .lock()
             .map_err(|e| format!("Database lock failed: {}", e))?;
-        queries::get_record_by_id(&conn, category, id).ok()
+        let category = categoria_valida(&conn, category)?;
+        let existing = registro_existente(&conn, &category, id)?;
+        (category, existing)
     };
-    let data = &with_valid_folder(db, category, &with_clean_url(data)?, existing.as_ref())?;
+    let category = category.as_str();
+    validar_anos(data)?;
+    let com_arquivo = match new_source_files {
+        Some(l) => l.iter().any(|f| !f.trim().is_empty()),
+        None => new_source_file.is_some_and(|f| !f.trim().is_empty()),
+    };
+    if !com_arquivo {
+        let antes = serde_json::to_value(&existing).map_err(|e| e.to_string())?;
+        let mut depois = antes.clone();
+        if let (Some(d), Some(novo)) = (depois.as_object_mut(), data.as_object()) {
+            d.extend(novo.clone());
+        }
+        // um registro que já estava vazio continua editável
+        if tem_conteudo(&antes) && !tem_conteudo(&depois) {
+            return Err(SEM_CONTEUDO.into());
+        }
+    }
+    let data = &with_valid_folder(db, category, &with_clean_url(data)?, Some(&existing))?;
 
     let mut files_to_attach: Vec<PathBuf> = Vec::new();
     if let Some(files) = new_source_files {
@@ -575,15 +676,16 @@ pub fn delete_record_impl(
         .lock()
         .map_err(|e| format!("Database lock failed: {}", e))?;
 
+    let category = &categoria_valida(&conn, category)?;
+    let rec = registro_existente(&conn, category, id)?;
+
     if delete_file {
-        if let Ok(rec) = queries::get_record_by_id(&conn, category, id) {
-            if let Some(path_str) = rec.path {
-                let trimmed = path_str.trim();
-                if !trimmed.is_empty() {
-                    if let Ok(full_path) = resolve_inside_root(root_dir, trimmed) {
-                        if full_path.is_file() {
-                            let _ = std::fs::remove_file(&full_path);
-                        }
+        if let Some(path_str) = rec.path {
+            let trimmed = path_str.trim();
+            if !trimmed.is_empty() {
+                if let Ok(full_path) = resolve_inside_root(root_dir, trimmed) {
+                    if full_path.is_file() {
+                        let _ = std::fs::remove_file(&full_path);
                     }
                 }
             }
@@ -594,7 +696,7 @@ pub fn delete_record_impl(
         .map_err(|e| format!("Falha ao excluir registro: {}", e))
 }
 
-fn validate_batch_category(conn: &Connection, category: &str) -> Result<String, String> {
+fn categoria_valida(conn: &Connection, category: &str) -> Result<String, String> {
     if crate::custom::is_custom(category) {
         let exists = conn
             .query_row(
@@ -613,6 +715,13 @@ fn validate_batch_category(conn: &Connection, category: &str) -> Result<String, 
     crate::db::schema::normalize_category(category)
         .map(str::to_string)
         .ok_or_else(|| format!("Categoria inválida: '{}'", category))
+}
+
+fn registro_existente(conn: &Connection, category: &str, id: i64) -> Result<RecordDto, String> {
+    queries::get_record_by_id(conn, category, id).map_err(|e| match e {
+        rusqlite::Error::QueryReturnedNoRows => format!("Registro {id} não encontrado"),
+        e => format!("Falha ao ler o registro: {e}"),
+    })
 }
 
 fn dedup_ids(ids: &[i64]) -> Vec<i64> {
@@ -662,7 +771,13 @@ pub fn batch_update_records_impl(
     let mut conn = db
         .lock()
         .map_err(|e| format!("Database lock failed: {}", e))?;
-    let table = validate_batch_category(&conn, category)?;
+    let table = categoria_valida(&conn, category)?;
+    if let Some(d) = data {
+        validar_anos(d)?;
+    }
+    if let Some(a) = ano {
+        validar_ano("ano", &a.into())?;
+    }
     let unique_ids = dedup_ids(ids);
     if unique_ids.is_empty() {
         return Ok(0);
@@ -820,7 +935,7 @@ pub fn batch_unlink_attachments_impl(
     let mut conn = db
         .lock()
         .map_err(|e| format!("Database lock failed: {}", e))?;
-    let table = validate_batch_category(&conn, category)?;
+    let table = categoria_valida(&conn, category)?;
     let is_cust = crate::custom::is_custom(&table);
     let tx = conn
         .transaction()
@@ -868,7 +983,7 @@ pub fn batch_delete_records_impl(
         let mut conn = db
             .lock()
             .map_err(|e| format!("Database lock failed: {}", e))?;
-        let table = validate_batch_category(&conn, category)?;
+        let table = categoria_valida(&conn, category)?;
         if unique_ids.is_empty() {
             return Ok(0);
         }
@@ -1052,13 +1167,11 @@ pub fn import_from_excel_impl(
     })
 }
 
-pub fn get_app_stats_impl(db: &Mutex<Connection>, root_dir: &Path) -> Result<AppStatsDto, String> {
+pub fn get_app_stats_impl(db: &Mutex<Connection>) -> Result<AppStatsDto, String> {
     let conn = db
         .lock()
         .map_err(|e| format!("Database lock failed: {}", e))?;
-    let db_path = root_dir.join("lattes.db").to_string_lossy().to_string();
-    queries::get_app_stats(&conn, &db_path)
-        .map_err(|e| format!("Falha ao obter estatísticas: {}", e))
+    queries::get_app_stats(&conn).map_err(|e| format!("Falha ao obter estatísticas: {}", e))
 }
 
 // ==========================================
@@ -1141,8 +1254,8 @@ pub fn add_record_attachment(
         .db
         .lock()
         .map_err(|e| format!("DB lock error: {}", e))?;
-    let mut rec = queries::get_record_by_id(&conn, &category, record_id)
-        .map_err(|e| format!("Registro não encontrado: {}", e))?;
+    let category = categoria_valida(&conn, &category)?;
+    let mut rec = registro_existente(&conn, &category, record_id)?;
 
     let folder_str = rec.folder.clone().unwrap_or_else(|| "outros".to_string());
     let target_subfolder = crate::files::rel_join(&state.root_dir, &folder_str);
@@ -1185,8 +1298,8 @@ pub fn remove_record_attachment(
         .db
         .lock()
         .map_err(|e| format!("DB lock error: {}", e))?;
-    let mut rec = queries::get_record_by_id(&conn, &category, record_id)
-        .map_err(|e| format!("Registro não encontrado: {}", e))?;
+    let category = categoria_valida(&conn, &category)?;
+    let mut rec = registro_existente(&conn, &category, record_id)?;
 
     rec.attachments.retain(|a| a.path != path);
     queries::sync_record_attachments(&conn, &category, record_id, &rec.attachments)
@@ -1269,7 +1382,7 @@ pub fn add_subfolder_mapping(
 
 #[tauri::command]
 pub fn select_source_file() -> Result<Option<String>, String> {
-    let picked = rfd::FileDialog::new()
+    let picked = crate::web::FileDialog::new()
         .set_title("Selecionar Comprovante / Documento")
         .add_filter(
             "Documentos e Imagens",

@@ -87,7 +87,7 @@ export function renderCurriculoRtfTool(view) {
         return `<label class="cr-sec ${st.incluir.has(k) ? "on" : ""}">
           <input type="checkbox" data-cr-sec="${k}" ${st.incluir.has(k) ? "checked" : ""} ${IDENTIFICACAO.test(s.name) ? "disabled" : ""}/>
           <span class="cr-sec-txt"><b>${escapeHtml(s.name)}</b>${aviso ? ` <small class="cr-aviso">${aviso}</small>` : ""}
-            ${tipos.length ? `<small class="muted">${escapeHtml(tipos.slice(0, 4).join(" · "))}${tipos.length > 4 ? ` · +${tipos.length - 4}` : ""}</small>` : ""}</span>
+            ${tipos.length ? `<small class="muted">${escapeHtml(tipos.slice(0, 4).join(", "))}${tipos.length > 4 ? `, +${tipos.length - 4}` : ""}</small>` : ""}</span>
           <span class="cr-n">${s.items.length}</span>
         </label>`;
       })
@@ -95,39 +95,39 @@ export function renderCurriculoRtfTool(view) {
     : "";
 
   view.shell(
-    "Formatar currículo (RTF do Lattes)",
-    "Transforma o RTF gerado pela Plataforma Lattes num PDF com um dos designs do Lattes Manager",
+    "Formatar currículo do Lattes",
+    "",
     `<div class="cr-wrap">
       <section class="ql-step">
-        <h4>1 · Arquivo RTF</h4>
-        <p class="bc-hint">No Lattes, abra o currículo (Visualizar currículo) e use <b>Gerar RTF</b> no topo da página. Também serve o RTF regravado no Word. Funciona com o seu currículo ou com o de outra pessoa; nada é importado para o banco.</p>
+        <h4>1. Arquivo RTF</h4>
+        <p class="bc-hint">No Lattes, abra Visualizar currículo e clique em <b>Gerar RTF</b> (RTF regravado no Word também serve; nada entra no banco).</p>
         <div class="ql-actions">
-          <label class="btn ${cv ? "btn-secondary" : "btn-primary"}">📄 ${cv ? "Trocar arquivo" : "Escolher o arquivo .rtf"}<input type="file" accept=".rtf,application/rtf,text/rtf" data-cr-arq hidden/></label>
-          ${cv ? `<span class="cr-arq">${escapeHtml(st.arquivo)} · <b>${escapeHtml(cv.nome || "sem nome")}</b> · ${cv.secoes.length} seções · ${total} itens</span>` : ""}
+          <label class="btn ${cv ? "btn-secondary" : "btn-primary"}">${cv ? "Trocar arquivo" : "Escolher arquivo .rtf"}<input type="file" accept=".rtf,application/rtf,text/rtf" data-cr-arq hidden/></label>
+          ${cv ? `<span class="cr-arq">${escapeHtml(st.arquivo)}, <b>${escapeHtml(cv.nome || "sem nome")}</b>, ${cv.secoes.length} seções, ${total} itens</span>` : ""}
         </div>
         ${st.lendo ? `<p class="bc-hint"><span class="spinner sm"></span> Lendo o arquivo…</p>` : ""}
       </section>
       ${cv ? `
       <section class="ql-step">
-        <div class="pd-toolbar"><h4>2 · Seções do currículo</h4>
-          <div class="pd-toolbar-actions"><button type="button" class="rb-link" data-cr-todas="1">marcar todas</button> · <button type="button" class="rb-link" data-cr-todas="0">desmarcar todas</button></div></div>
-        <p class="bc-hint">Lidas do próprio arquivo, na ordem do Lattes. Dados pessoais (endereço, telefones, documentos) e os totais começam desmarcados.</p>
+        <div class="pd-toolbar"><h4>2. Seções do currículo</h4>
+          <div class="pd-toolbar-actions"><button type="button" class="rb-link" data-cr-todas="1">Marcar todas</button> <button type="button" class="rb-link" data-cr-todas="0">Desmarcar todas</button></div></div>
+        <p class="bc-hint">Dados pessoais e totais começam desmarcados.</p>
         <div class="cr-secs">${secoes}</div>
-        <label class="rb-switch"><input type="checkbox" data-cr-desc ${st.descricoes ? "checked" : ""}/><i></i><span>Incluir as descrições longas (projetos, objetivos das linhas de pesquisa)</span></label>
-        ${capa.length ? `<p class="bc-hint">Na capa: ${capa.map(([k, v]) => `<b>${escapeHtml(k)}</b> ${escapeHtml(v)}`).join(" · ")}</p>` : ""}
+        <label class="rb-switch"><input type="checkbox" data-cr-desc ${st.descricoes ? "checked" : ""}/><i></i><span>Incluir descrições longas (projetos, linhas de pesquisa)</span></label>
+        ${capa.length ? `<p class="bc-hint">Na capa: ${capa.map(([k, v]) => `<b>${escapeHtml(k)}</b> ${escapeHtml(v)}`).join(", ")}</p>` : ""}
       </section>
       <section class="ql-step">
-        <h4>3 · Design e títulos</h4>
+        <h4>3. Design e títulos</h4>
         <div class="cr-designs">${REPORT_THEMES.map((t) => `<button type="button" class="cr-design ${st.design === t.id ? "on" : ""}" data-cr-design="${t.id}"><b>${escapeHtml(t.name)}</b><small>${escapeHtml(t.desc || "")}</small></button>`).join("")}</div>
         <div class="bc-row">
           <label class="rb-field"><span>Título da capa</span><input class="form-input" data-cr-titulo value="${escapeHtml(st.titulo || "")}" placeholder="Curriculum Vitae"/></label>
-          <label class="rb-field"><span>Subtítulo (opcional)</span><input class="form-input" data-cr-sub value="${escapeHtml(st.subtitulo || "")}" placeholder="ex.: Concurso para Professor Adjunto — Edital 12/2026"/></label>
+          <label class="rb-field"><span>Subtítulo (opcional)</span><input class="form-input" data-cr-sub value="${escapeHtml(st.subtitulo || "")}" placeholder="Ex.: Concurso para Professor Adjunto, Edital 12/2026"/></label>
         </div>
         <div class="ql-actions">
-          <button type="button" class="btn btn-secondary" data-cr="previa" ${st.gerando || !marcados ? "disabled" : ""}>👁 Pré-visualizar</button>
-          <button type="button" class="btn btn-primary" data-cr="salvar" ${st.gerando || !marcados ? "disabled" : ""}>${st.gerando ? "Gerando…" : "💾 Salvar PDF"}</button>
-          <button type="button" class="btn btn-secondary" data-cr="docx" ${st.gerando || !marcados ? "disabled" : ""} title="Documento editável no Word ou no LibreOffice, com a fonte e a cor do design escolhido, sumário automático e numeração das páginas">📝 Salvar Word (.docx)</button>
-          <span class="bc-hint">${marcados} itens em ${st.incluir.size} seções</span>
+          <button type="button" class="btn btn-secondary" data-cr="previa" ${st.gerando || !marcados ? "disabled" : ""}>Pré-visualizar</button>
+          <button type="button" class="btn btn-primary" data-cr="salvar" ${st.gerando || !marcados ? "disabled" : ""}>${st.gerando ? "Gerando…" : "Salvar PDF"}</button>
+          <button type="button" class="btn btn-secondary" data-cr="docx" ${st.gerando || !marcados ? "disabled" : ""} title="Documento editável no Word ou LibreOffice, com sumário automático e numeração de páginas">Salvar Word (.docx)</button>
+          <span class="bc-hint">${marcados} ${marcados === 1 ? "item" : "itens"} em ${st.incluir.size} ${st.incluir.size === 1 ? "seção" : "seções"}</span>
         </div>
       </section>` : ""}
     </div>`
@@ -191,7 +191,7 @@ function bind(view, st) {
         showToast(`PDF salvo (${res.pages} páginas).`, "success");
         api.revealInExplorer(caminho).catch(() => {});
       } else if (view.previewer) {
-        view.previewer.openPdfBytes(res.bytes, nome, "Prévia · use “Salvar PDF” para gravar");
+        view.previewer.openPdfBytes(res.bytes, nome, "Prévia (use Salvar PDF para gravar)");
       }
     } catch (err) {
       console.error(err);

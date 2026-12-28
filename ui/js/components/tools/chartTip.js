@@ -13,10 +13,15 @@ function tip() {
   return tipEl;
 }
 
+/** Mantém só a marcação que os gráficos usam; o resto (texto digitado pelo usuário) vira texto. */
+export function dicaSegura(html) {
+  return String(html || "").replace(/<(?!\/?(?:b|br|small|i)>|i style="background:[#\w(),.%\s-]+">)/gi, "&lt;");
+}
+
 /** Mostra o tooltip com `html` perto do ponteiro. */
 export function showTip(html, e) {
   const t = tip();
-  t.innerHTML = html;
+  t.innerHTML = dicaSegura(html);
   t.style.opacity = "1";
   const w = t.offsetWidth;
   const h = t.offsetHeight;

@@ -52,12 +52,12 @@ export function quartil(p) {
 }
 
 const num = (v, d) => (v == null ? null : Number(v).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }));
-const NADA = `<span class="mt-none">—</span>`;
-const CARREGANDO = `<span class="mt-none" title="Carregando as métricas…">…</span>`;
+const NADA = `<span class="mt-none"></span>`;
+const CARREGANDO = `<span class="mt-none" title="Carregando métricas">…</span>`;
 
 function qBadge(p) {
   const q = quartil(p);
-  return q ? `<span class="cs-q ${q.toLowerCase()}">${q} · ${p}</span>` : "";
+  return q ? `<span class="cs-q ${q.toLowerCase()}">${q} (${p})</span>` : "";
 }
 
 /** Texto do tooltip com tudo o que se sabe da revista. */
@@ -101,9 +101,9 @@ export function renderQualisComOficial(r) {
   const badge = renderQualisBadge(r.qualis);
   if (!oficial || oficial === gravado) return badge;
   const dica = gravado
-    ? `Na tabela oficial do Qualis da CAPES esta revista é ${oficial} (o registro tem ${gravado}). Para padronizar: Ferramentas → Qualis oficial da CAPES → Comparar com meus artigos.`
-    : `Na tabela oficial do Qualis da CAPES esta revista é ${oficial}, mas o registro está sem Qualis. Para gravar: Ferramentas → Qualis oficial da CAPES → Comparar com meus artigos.`;
-  return `<span class="mt-qualis">${badge}<span class="mt-diff" title="${escapeHtml(dica)}">≠ ${escapeHtml(oficial)}</span></span>`;
+    ? `Qualis oficial da CAPES: ${oficial} (salvo: ${gravado}). Padronize em Ferramentas, Qualis oficial da CAPES.`
+    : `Qualis oficial da CAPES: ${oficial}. Preencha em Ferramentas, Qualis oficial da CAPES.`;
+  return `<span class="mt-qualis">${badge}<span class="mt-diff" title="${escapeHtml(dica)}">CAPES ${escapeHtml(oficial)}</span></span>`;
 }
 export const renderPercentil = campo((m) =>
   m.percentil != null
@@ -150,7 +150,7 @@ export function withMetricColumns(columns) {
         { key: "m_sjr", label: "SJR", width: "1%", render: renderSjr, hint: "SCImago Journal Rank" },
         { key: "m_snip", label: "SNIP", width: "1%", render: renderSnip, hint: "Source Normalized Impact per Paper" },
       ]
-    : [{ key: "m_resumo", label: "Métricas", width: "1%", render: renderResumo, toggle: true, hint: "Quartil e percentil CiteScore (Scopus) da revista; passe o mouse para ver CiteScore, SJR e SNIP" }];
+    : [{ key: "m_resumo", label: "Métricas", width: "1%", render: renderResumo, toggle: true, hint: "Quartil e percentil CiteScore (Scopus). Passe o mouse para ver mais métricas." }];
   const i = columns.findIndex((c) => c.key === "qualis");
   // a coluna Qualis passa a avisar quando o estrato oficial da CAPES é diferente do gravado
   const out = columns.map((c) => (c.key === "qualis" ? { ...c, render: renderQualisComOficial } : c));

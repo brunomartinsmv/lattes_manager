@@ -1,10 +1,11 @@
 // Table Component: Renders Dynamic Record Tables for all 10 Categories + Bulk Selection & Row Drop Target
 
 import { api } from "../api.js";
-import { CATEGORY_SCHEMAS, escapeHtml, showToast } from "../utils.js";
+import { CATEGORY_SCHEMAS, escapeHtml, renderFileBadge, showToast } from "../utils.js";
 import { withMetricColumns, metricSortValue, loadMetrics, metricsLoaded, isExpanded, setExpanded } from "../journalMetrics.js";
+import { icone } from "../icons.js";
 
-/** O registro tem comprovante vinculado (arquivo principal ou anexos)? */
+const temConteudo = (html) => String(html ?? "").replace(/<[^>]*>/g, "").replace(/[—…\s]/g, "") !== "";
 const hasProof = (r) => Boolean((r.path && String(r.path).trim()) || (Array.isArray(r.attachments) && r.attachments.length));
 
 const QUALIS_ORDER = ["A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4", "B5", "C", "SQ"];
@@ -60,6 +61,7 @@ export class TableView {
     onFetchPdf,
     onOpenDoi,
     onLinkProof = null,
+    onAttach = null,
     onBulkLinkProof = null,
     onBulkDuplicate = null,
     onBulkEdit = null,
@@ -77,6 +79,7 @@ export class TableView {
     this.onFetchPdf = onFetchPdf;
     this.onOpenDoi = onOpenDoi;
     this.onLinkProof = onLinkProof;
+    this.onAttach = onAttach;
     this.onBulkLinkProof = onBulkLinkProof;
     this.onBulkDuplicate = onBulkDuplicate;
     this.onBulkEdit = onBulkEdit;
@@ -138,13 +141,6 @@ export class TableView {
     });
 
     this.tbody.addEventListener("click", (e) => this.handleRowClick(e));
-    // duplo clique na linha abre a edição
-    this.tbody.addEventListener("dblclick", (e) => {
-      if (e.target.closest("a, button, input, label, .col-select")) return;
-      const tr = e.target.closest("tr[data-id]");
-      const rec = tr && this.records.find((r) => String(r.id) === tr.dataset.id);
-      if (rec && this.onEdit) this.onEdit(rec);
-    });
 
     // HTML5 drag-and-drop fallback para realce de linha (complementa eventos nativos do Tauri)
     this.tbody.addEventListener("dragover", (e) => {
@@ -366,26 +362,26 @@ export class TableView {
         ${this.bulkStatus ? `<span class="bulk-status">${escapeHtml(this.bulkStatus)}</span>` : ""}
       </div>
       <div class="bulk-actions">
-        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="duplicate" ${this.bulkBusy ? "disabled" : ""} title="Criar uma cópia dos registros selecionados">📋 Duplicar selecionados</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="link-proof" ${this.bulkBusy ? "disabled" : ""} title="Vincular o mesmo comprovante a todos os registros selecionados sem duplicar arquivo">🔗 Vincular mesmo comprovante...</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="edit" ${this.bulkBusy ? "disabled" : ""}>✏️ Alterar em lote</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="duplicate" ${this.bulkBusy ? "disabled" : ""} title="Criar uma cópia dos registros selecionados">Duplicar</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="link-proof" ${this.bulkBusy ? "disabled" : ""} title="Vincular o mesmo comprovante a todos os registros selecionados sem duplicar arquivo">Vincular um comprovante</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="edit" ${this.bulkBusy ? "disabled" : ""}>Alterar</button>
         ${
           withProofCount > 0 && this.onBulkUnlink
-            ? `<button type="button" class="btn btn-secondary btn-sm" data-bulk-action="unlink" ${this.bulkBusy ? "disabled" : ""} title="Remove o vínculo dos comprovantes com os registros selecionados; os arquivos continuam na pasta">⛓ Desvincular comprovantes (${withProofCount})</button>`
+            ? `<button type="button" class="btn btn-secondary btn-sm" data-bulk-action="unlink" ${this.bulkBusy ? "disabled" : ""} title="Remove o vínculo dos comprovantes com os registros selecionados; os arquivos continuam na pasta">Desvincular (${withProofCount})</button>`
             : ""
         }
         ${
           doiMissingCount > 0
-            ? `<button type="button" class="btn btn-secondary btn-sm" data-bulk-action="fetchpdfs" ${this.bulkBusy ? "disabled" : ""}>⚡ Buscar PDFs por DOI (${doiMissingCount})</button>`
+            ? `<button type="button" class="btn btn-secondary btn-sm" data-bulk-action="fetchpdfs" ${this.bulkBusy ? "disabled" : ""}>Baixar PDFs (${doiMissingCount})</button>`
             : ""
         }
         ${
           autoresCount > 0 && this.onBulkAutores
-            ? `<button type="button" class="btn btn-secondary btn-sm" data-bulk-action="autores" ${this.bulkBusy ? "disabled" : ""} title="Lê os autores nos comprovantes (ou na Crossref, pelo DOI) e mostra para revisão antes de gravar">👥 Extrair autores (${autoresCount})</button>`
+            ? `<button type="button" class="btn btn-secondary btn-sm" data-bulk-action="autores" ${this.bulkBusy ? "disabled" : ""} title="Lê os autores nos comprovantes (ou na Crossref, pelo DOI) e mostra para revisão antes de gravar">Extrair autores (${autoresCount})</button>`
             : ""
         }
-        <button type="button" class="btn btn-danger btn-sm" data-bulk-action="delete" ${this.bulkBusy ? "disabled" : ""}>🗑 Excluir selecionados</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="clear" ${this.bulkBusy ? "disabled" : ""}>✕ Limpar seleção</button>
+        <button type="button" class="btn btn-danger btn-sm" data-bulk-action="delete" ${this.bulkBusy ? "disabled" : ""}>Excluir</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="clear" ${this.bulkBusy ? "disabled" : ""}>Limpar seleção</button>
       </div>
     `;
   }
@@ -416,7 +412,11 @@ export class TableView {
     }
 
     const isProducoes = category === "producoes";
-    const columns = isProducoes ? withMetricColumns(schema.columns) : schema.columns;
+    const valor = (col, rec) => (col.key === "file" ? renderFileBadge(rec, category) : col.render ? col.render(rec) : escapeHtml(rec[col.key] || ""));
+    // coluna sem nenhum valor (horas, citações, Qualis...) não ocupa espaço
+    const columns = (isProducoes ? withMetricColumns(schema.columns) : schema.columns).filter(
+      (col) => !col.width || (col.toggle && isExpanded()) || this.records.some((r) => temConteudo(valor(col, r)))
+    );
     // métricas da revista: recarrega quando os registros mudam (não ao só reordenar)
     if (isProducoes && (!metricsLoaded() || this._metricsRaw !== this.raw)) {
       this._metricsRaw = this.raw;
@@ -438,16 +438,15 @@ export class TableView {
     for (const col of columns) {
       const style = col.width ? `style="width:${col.width};"` : "";
       const on = sort.key === col.key;
-      const arrow = on ? (sort.dir === "asc" ? "▲" : "▼") : "↕";
+      const seta = on ? `<span class="sort-ind ${sort.dir}">${icone("down", 16)}</span>` : "";
       const exp = isExpanded();
       const toggle = col.toggle
-        ? `<button type="button" class="mt-toggle" data-mt-toggle aria-expanded="${exp}" title="${exp ? "Recolher as métricas da revista" : "Expandir as métricas da revista (Qualis, percentil, CiteScore, SJR, SNIP)"}">${exp ? "◂" : "▸"}</button>`
+        ? `<button type="button" class="mt-toggle" data-mt-toggle aria-expanded="${exp}" title="${exp ? "Recolher as métricas da revista" : "Expandir as métricas da revista (Qualis, percentil, CiteScore, SJR, SNIP)"}">${icone(exp ? "left" : "right", 16)}</button>`
         : "";
       const title = col.hint ? `${col.hint}. Clique para ordenar.` : `Ordenar por ${col.label}`;
-      theadHtml += `<th ${style} data-sort="${col.key}" class="sortable ${on ? "sorted" : ""} col-${col.key} ${col.width ? "" : "col-main"}${col.key.startsWith("m_") ? " col-metric" : ""}" title="${escapeHtml(title)}">${toggle}${escapeHtml(col.label)}<span class="sort-ind">${arrow}</span></th>`;
+      theadHtml += `<th ${style} data-sort="${col.key}" class="sortable ${on ? "sorted" : ""} col-${col.key} ${col.width ? "" : "col-main"}${col.key.startsWith("m_") ? " col-metric" : ""}" title="${escapeHtml(title)}">${toggle}${escapeHtml(col.label)}${seta}</th>`;
     }
-    const isProd = category === "producoes";
-    theadHtml += `<th class="col-actions" style="width: 1%; text-align: right;">Ações</th></tr>`;
+    theadHtml += `<th class="col-actions" aria-label="Ações"></th></tr>`;
     this.thead.innerHTML = theadHtml;
 
     const headerChk = this.thead.querySelector(".row-select-all");
@@ -458,23 +457,17 @@ export class TableView {
     // Render Rows or Empty State
     if (this.records.length === 0) {
       this.tbody.innerHTML = "";
+      const vazia = !totalCategoryCount;
       this.emptyState.style.display = "flex";
-      this.countDisplayed.textContent = "0";
-      this.countTotal.textContent = totalCategoryCount != null ? String(totalCategoryCount) : "0";
+      this.emptyState.querySelector(".empty-state-title").textContent = vazia ? "Nada cadastrado aqui" : "Nenhum registro com esses filtros";
+      this.emptyState.querySelector(".empty-state-description").textContent = vazia ? "Os registros desta categoria entram no PDF de comprovantes e nos indicadores." : "";
+      this.emptyState.querySelector("button").style.display = vazia ? "" : "none";
+      this.escreverContagem(totalCategoryCount);
       this.renderBulkBar();
       return;
     }
 
     this.emptyState.style.display = "none";
-
-    const anyUrl = this.records.some((r) => Boolean(r.url));
-    const anyDoi = isProd && this.records.some((r) => DOI_RE.test(String(r.identifier || "").trim()));
-    const anyFileOrFetch = this.records.some((r) => {
-      if (r.path && r.path.trim()) return true;
-      if (!isProd) return false;
-      const doi = DOI_RE.test(String(r.identifier || "").trim());
-      return doi || /artigo|cap[ií]tulo|livro|resumo|trabalhos completos/i.test(String(r.tipo || ""));
-    });
 
     let tbodyHtml = "";
     for (const rec of this.records) {
@@ -486,49 +479,83 @@ export class TableView {
       tbodyHtml += `<tr data-id="${rec.id}"${rowClasses ? ` class="${rowClasses}"` : ""}>`;
       tbodyHtml += `<td class="col-select"><input type="checkbox" class="row-select" data-id="${rec.id}" aria-label="Selecionar registro" ${isSelected ? "checked" : ""} /></td>`;
       for (const col of columns) {
-        const val = col.render ? col.render(rec) : escapeHtml(rec[col.key] || "—");
-        tbodyHtml += `<td class="col-${col.key} ${col.width ? "" : "col-main"}${col.key.startsWith("m_") ? " col-metric" : ""}">${val}</td>`;
+        const html = valor(col, rec);
+        const val = temConteudo(html) ? html : "";
+        tbodyHtml += `<td class="col-${col.key} ${col.width ? "" : "col-main"}${col.key.startsWith("m_") ? " col-metric" : ""}">${val}${!col.width && rec.tipo ? `<span class="sub-linha sub-tipo">${escapeHtml(rec.tipo)}</span>` : ""}</td>`;
       }
 
-      // Actions Cell
-      const hasFile = Boolean(rec.path && rec.path.trim());
-      const doi = DOI_RE.test(String(rec.identifier || "").trim()) ? String(rec.identifier).trim() : "";
-      const busy = this.busy?.has(rec.id);
-      // ⚡ só onde costuma haver DOI (artigos, capítulos, livros, resumos em anais)
-      const doiLike = doi || /artigo|cap[ií]tulo|livro|resumo|trabalhos completos/i.test(String(rec.tipo || ""));
-      const fetchBtn = isProd && !hasFile && doiLike
-        ? `<button type="button" class="ibtn ibtn-accent ${busy ? "spin" : ""}" data-action="fetchpdf" data-id="${rec.id}" ${busy ? "disabled" : ""} title="${doi ? "Resolver o DOI e baixar o PDF de acesso aberto" : "Procurar o DOI pelo título e baixar o PDF de acesso aberto"}">${busy ? "⏳" : "⚡"}</button>`
-        : "";
-      const fileCellHtml = fetchBtn
-        ? fetchBtn
-        : hasFile
-          ? `<button type="button" class="ibtn ibtn-primary" data-action="preview" data-id="${rec.id}" title="Visualizar comprovante">👁</button>
-             <button type="button" class="ibtn" data-action="reveal" data-id="${rec.id}" title="Mostrar na pasta">📂</button>`
-          : `<button type="button" class="ibtn" data-action="link-proof" data-id="${rec.id}" title="Vincular a um comprovante existente (sem duplicar arquivo)">🔗</button>`;
-      const doiBtn = anyDoi && doi
-        ? `<button type="button" class="ibtn" data-action="opendoi" data-id="${rec.id}" title="Abrir ${escapeHtml(doi)} em doi.org">🌐</button>`
-        : "";
-      const urlBtn = anyUrl && rec.url
-        ? `<button type="button" class="ibtn" data-action="openurl" data-id="${rec.id}" title="Abrir ${escapeHtml(rec.url)}">🔗</button>`
-        : "";
-      tbodyHtml += `
-        <td class="col-actions" style="text-align: right;">
-          <div class="cell-actions" style="justify-content: flex-end;">
-            ${fileCellHtml}
-            ${doiBtn}
-            ${urlBtn}
-            <button type="button" class="ibtn" data-action="duplicate" data-id="${rec.id}" title="Duplicar registro (criar cópia)">📋</button>
-            <button type="button" class="ibtn" data-action="edit" data-id="${rec.id}" title="Editar registro (ou duplo clique na linha)">✏️</button>
-            <button type="button" class="ibtn ibtn-danger" data-action="delete" data-id="${rec.id}" title="Excluir registro">🗑</button>
-          </div>
-        </td>
-      </tr>`;
+      const semArquivo = isProducoes && !hasProof(rec);
+      const busy = this.busy.has(rec.id);
+      const buscar = semArquivo && (DOI_RE.test(String(rec.identifier || "").trim()) || /artigo|cap[ií]tulo|livro|resumo|trabalhos completos/i.test(String(rec.tipo || "")));
+      tbodyHtml += `<td class="col-actions"><div class="cell-actions">
+            ${buscar ? `<button type="button" class="ibtn" data-action="fetchpdf" data-id="${rec.id}" ${busy ? "disabled" : ""} title="${busy ? "Baixando…" : "Baixar o PDF de acesso aberto"}" aria-label="Baixar o PDF de acesso aberto">${icone(busy ? "clock" : "download")}</button>` : ""}
+            <button type="button" class="ibtn" data-action="menu" data-id="${rec.id}" aria-haspopup="menu" title="Mais ações" aria-label="Mais ações">${icone("more")}</button>
+          </div></td></tr>`;
     }
 
     this.tbody.innerHTML = tbodyHtml;
     this.countDisplayed.textContent = String(this.records.length);
-    this.countTotal.textContent = totalCategoryCount != null ? String(totalCategoryCount) : String(this.records.length);
+    this.escreverContagem(totalCategoryCount);
     this.renderBulkBar();
+  }
+
+  escreverContagem(total) {
+    const n = this.records.length;
+    const parcial = total != null && total !== n;
+    this.countDisplayed.textContent = String(n);
+    this.countTotal.textContent = parcial ? ` de ${total}` : n === 1 ? " registro" : " registros";
+  }
+
+  /** Menu de ações de uma linha. */
+  abrirMenu(btn, rec) {
+    document.getElementById("menu-linha")?.remove();
+    const doi = DOI_RE.test(String(rec.identifier || "").trim());
+    const itens = [
+      ["edit", "edit", "Editar"],
+      ["duplicate", "copy", "Duplicar"],
+      ...(hasProof(rec) ? [["preview", "eye", "Ver comprovante"], ["reveal", "folder", "Mostrar na pasta"]] : [["attach", "clip", "Anexar arquivo"]]),
+      ["link-proof", "link", "Usar comprovante já enviado"],
+      ...(doi ? [["opendoi", "external", "Abrir DOI"]] : []),
+      ...(rec.url ? [["openurl", "external", "Abrir link"]] : []),
+      ["delete", "trash", "Excluir"],
+    ];
+    const menu = document.createElement("div");
+    menu.id = "menu-linha";
+    menu.className = "menu-pop open";
+    menu.setAttribute("role", "menu");
+    menu.innerHTML = itens.map(([a, ico, t]) => `<button type="button" role="menuitem" class="${a === "delete" ? "perigo" : ""}" data-menu="${a}">${icone(ico)}<b>${t}</b></button>`).join("");
+    document.body.append(menu);
+    const r = btn.getBoundingClientRect();
+    menu.style.left = `${Math.max(8, r.right - menu.offsetWidth)}px`;
+    menu.style.top = `${r.bottom + menu.offsetHeight + 8 > innerHeight ? Math.max(8, r.top - menu.offsetHeight - 4) : r.bottom + 4}px`;
+    const fechar = () => {
+      menu.remove();
+      document.removeEventListener("pointerdown", fora, true);
+      document.removeEventListener("keydown", tecla, true);
+      window.removeEventListener("scroll", fechar, true);
+    };
+    const fora = (e) => !menu.contains(e.target) && fechar();
+    const tecla = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        fechar();
+        btn.focus();
+      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      const alvo = e.key === "ArrowDown" ? document.activeElement.nextElementSibling : document.activeElement.previousElementSibling;
+      if (menu.contains(alvo)) alvo.focus();
+    };
+    document.addEventListener("pointerdown", fora, true);
+    document.addEventListener("keydown", tecla, true);
+    window.addEventListener("scroll", fechar, true);
+    menu.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-menu]");
+      if (!b) return;
+      fechar();
+      this.executar(b.dataset.menu, rec);
+    });
+    menu.firstElementChild.focus({ preventScroll: true });
   }
 
   handleRowClick(e) {
@@ -556,14 +583,19 @@ export class TableView {
     }
 
     const btn = e.target.closest("button[data-action]");
-    if (!btn) return;
+    const id = btn?.dataset.id ?? e.target.closest("tr[data-id]")?.dataset.id;
+    const record = this.records.find((r) => String(r.id) === String(id));
+    if (!record || e.target.closest("a")) return;
+    if (btn) return btn.dataset.action === "menu" ? this.abrirMenu(btn, record) : this.executar(btn.dataset.action, record);
+    // a linha inteira abre o registro, exceto ao selecionar texto
+    if (!String(getSelection())) this.onEdit?.(record);
+  }
 
-    const action = btn.dataset.action;
-    const id = Number(btn.dataset.id);
-    const record = this.records.find((r) => r.id === id);
-    if (!record) return;
-
+  executar(action, record) {
     switch (action) {
+      case "attach":
+        this.onAttach?.(record);
+        break;
       case "link-proof":
         if (this.onLinkProof) this.onLinkProof([record]);
         break;

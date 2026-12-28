@@ -23,6 +23,7 @@ pub mod qualis;
 pub mod scholar;
 pub mod tools;
 pub mod vassoura;
+pub mod web;
 
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
@@ -57,7 +58,9 @@ impl AppState {
             if v.len() >= 64 {
                 v.remove(0);
             }
-            v.push(p);
+            v.push(p.clone());
+            drop(v);
+            web::arquivo_salvo(&p);
         }
     }
 

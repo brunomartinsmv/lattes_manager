@@ -4,6 +4,7 @@ import { api } from "../../api.js";
 import { CATEGORY_SCHEMAS, escapeHtml, linkComprovante, showToast, temComprovante } from "../../utils.js";
 import { itensUnificadosDoBarema, resolveBaremas, scoreRecords } from "../../scoring.js";
 import { extrairBaremasJson, hashBarema, hashCurto } from "./baremaEditor.js";
+import { icone } from "../../icons.js";
 
 const DRAFT_KEY = "inscricao_barema";
 const slug = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") || "arquivo";
@@ -145,14 +146,14 @@ export async function renderInscricaoTool(view) {
     return `<div class="bc-drag-card ${x.alocado ? "alocado" : ""} ${checked ? "sel" : ""}" data-rec-key="${escapeHtml(x.key)}">
       <div class="bc-drag-main">
         <input type="checkbox" class="bc-sel-chk" data-in-chk="${escapeHtml(x.key)}" ${checked ? "checked" : ""} title="Selecionar para arrastar em lote"/>
-        <span class="bc-drag-grip" title="Arrastar para um item do barema">⋮⋮</span>
+        <span class="bc-drag-grip" title="Arrastar para um item do barema">${icone("more", 16)}</span>
         <div class="bc-drag-txt">
           <div class="bc-drag-tit">${x.rec.ano ? `<span class="muted">${escapeHtml(String(x.rec.ano))}</span> ` : ""}${escapeHtml(x.titulo)}</div>
-          <small class="muted">${escapeHtml(catN)}${x.rec.tipo ? ` · ${escapeHtml(x.rec.tipo)}` : ""}</small>
+          <small class="muted">${escapeHtml(catN)}${x.rec.tipo ? `, ${escapeHtml(x.rec.tipo)}` : ""}</small>
         </div>
       </div>
       <div class="bc-drag-acts">
-        ${x.rec.path ? `<button type="button" class="rb-link" data-in-ver="${escapeHtml(x.key)}" title="Visualizar comprovante">📎</button>` : url ? `<a class="rb-link" href="${escapeHtml(url)}" title="Abrir link">🔗</a>` : `<span class="bc-err" title="Sem comprovante anexado">⚠️</span>`}
+        ${x.rec.path ? `<button type="button" class="rb-link" data-in-ver="${escapeHtml(x.key)}" title="Visualizar comprovante" aria-label="Visualizar comprovante">${icone("clip", 16)}</button>` : url ? `<a class="rb-link" href="${escapeHtml(url)}" title="Abrir link" aria-label="Abrir link">${icone("link", 16)}</a>` : ``}
         <select class="form-select bc-quick-sel" data-in-quick="${escapeHtml(x.key)}" title="Alocar diretamente neste item do barema">
           <option value="">+ Alocar…</option>${itemOpts}
         </select>
@@ -162,14 +163,14 @@ export async function renderInscricaoTool(view) {
 
   let esqHtml = "";
   if (!listaEsq.length) {
-    esqHtml = `<div class="bc-chart-empty">Nenhum registro neste filtro.</div>`;
+    esqHtml = `<div class="bc-chart-empty">Nenhum registro neste filtro. Limpe a busca ou troque a aba acima.</div>`;
   } else if (st.agrupar) {
     const grps = new Map();
     for (const x of listaEsq) {
       const catN = CATEGORY_SCHEMAS[x.cat]?.name || x.cat;
       const tipo = x.rec.tipo || "Geral";
       const gk = `${x.cat}||${tipo}`;
-      if (!grps.has(gk)) grps.set(gk, { gk, label: `${catN} · ${tipo}`, items: [] });
+      if (!grps.has(gk)) grps.set(gk, { gk, label: `${catN}, ${tipo}`, items: [] });
       grps.get(gk).items.push(x);
     }
     esqHtml = [...grps.values()]
@@ -183,12 +184,12 @@ export async function renderInscricaoTool(view) {
           <div class="bc-cur-grp-h" data-group-keys="${escapeHtml(keysStr)}" title="Arraste este grupo ou marque a caixa para selecionar todos">
             <input type="checkbox" class="bc-sel-chk" data-in-grp-chk="${escapeHtml(keysStr)}" ${allSel ? "checked" : ""} title="Selecionar todos deste grupo"/>
             <button type="button" class="bc-cur-grp-btn" data-in-grp-tog="${escapeHtml(g.gk)}">
-              <span class="bc-drop-chev">${aberto ? "▾" : "▸"}</span>
+              <span class="bc-drop-chev">${icone(aberto ? "down" : "right", 16)}</span>
               <b>${escapeHtml(g.label)}</b>
               <span class="bc-drop-cnt">${g.items.length}</span>
               ${selCount ? `<small class="bc-ok-txt">${selCount} sel.</small>` : ""}
             </button>
-            <span class="bc-drag-grip" title="Arrastar grupo inteiro para um item do barema">⋮⋮</span>
+            <span class="bc-drag-grip" title="Arrastar grupo inteiro para um item do barema">${icone("more", 16)}</span>
           </div>
           ${aberto ? `<div class="bc-cur-grp-body">${g.items.slice(0, 150).map(renderCard).join("")}${g.items.length > 150 ? `<p class="bc-hint">Mostrando 150 de ${g.items.length}. Use a busca para filtrar.</p>` : ""}</div>` : ""}
         </div>`;
@@ -199,43 +200,43 @@ export async function renderInscricaoTool(view) {
   }
 
   view.shell(
-    "Exportar currículo para inscrição",
-    "Vincule seus registros e comprovantes diretamente aos itens do barema do edital antes de gerar o pacote (.zip)",
+    "Pacote para inscrição",
+    "",
     `<div class="bc-insc-wrap">
       <div class="ql-step bc-insc-top">
         <div class="bc-insc-row">
           <label class="rb-field bc-insc-bsel"><span>Barema do edital</span>
             <select id="in-barema" class="form-select">${st.baremas.map((b) => `<option value="${escapeHtml(b.id)}" ${b.id === barema?.id ? "selected" : ""}>${escapeHtml(b.name)}</option>`).join("")}</select>
-            ${baremaHash ? `<small class="bc-hash" title="Código do barema: confira com o divulgado pela banca no edital. Se for diferente, a banca é avisada de que você usou outra versão do barema.">Código do barema: <b class="mono">${hashCurto(baremaHash)}</b></small>` : ""}
+            ${baremaHash ? `<small class="bc-hash" title="Confira este código com o divulgado pela banca no edital.">Código do barema: <b class="mono">${hashCurto(baremaHash)}</b></small>` : ""}
           </label>
           <label class="rb-field bc-insc-ano"><span>De (ano)</span><input id="in-de" class="form-input" type="number" placeholder="qualquer" value="${escapeHtml(st.de)}"/></label>
           <label class="rb-field bc-insc-ano"><span>Até (ano)</span><input id="in-ate" class="form-input" type="number" placeholder="atual" value="${escapeHtml(st.ate)}"/></label>
           <div class="bc-insc-top-acts">
-            <button type="button" class="btn btn-secondary btn-sm" id="in-imp-json" title="Importar arquivo .json de barema divulgado pela banca">📂 Importar barema (.json)</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="in-imp-json" title="Importar arquivo .json de barema divulgado pela banca">Importar barema (.json)</button>
             <input type="file" id="in-json-file" accept=".json" hidden/>
-            <button type="button" class="btn btn-secondary btn-sm" id="in-sugerir" ${barema ? "" : "disabled"} title="Pré-preencher automaticamente os itens óbvios (artigos, capítulos, resumos...)">⚡ Sugerir alocação</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="in-limpar" ${alocadosKeys.size ? "" : "disabled"}>🧹 Limpar</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="in-sugerir" ${barema ? "" : "disabled"} title="Pré-preencher automaticamente os itens do barema">Sugerir alocação</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="in-limpar" ${alocadosKeys.size ? "" : "disabled"}>Limpar</button>
           </div>
         </div>
+        ${st.nome ? `<p>Candidato: <b>${escapeHtml(st.nome)}</b></p>` : ""}
         <div class="ql-tiles bc-insc-tiles">
-          <div class="pd-tile good"><b>${escapeHtml(st.nome || "—")}</b><span>candidato (Dados Gerais)</span></div>
-          <div class="pd-tile good"><b>${alocadosKeys.size} / ${totalRegs}</b><span>registros alocados no barema</span></div>
-          <div class="pd-tile ${semCompAlocados ? "warn" : "good"}"><b>${semCompAlocados ? `${semCompAlocados} sem comprovante` : "100% comprovados"}</b><span>dos itens vinculados</span></div>
+          <div class="pd-tile good"><b>${alocadosKeys.size}</b><span>de ${totalRegs} registros alocados</span></div>
+          <div class="pd-tile ${semCompAlocados ? "warn" : "good"}"><b>${semCompAlocados}</b><span>vinculados sem comprovante</span></div>
         </div>
-        ${st.nome ? "" : `<p class="bc-warn">⚠️ Preencha seu nome em Dados Gerais › Ficha Cadastral para identificação no pacote.</p>`}
+        ${st.nome ? "" : `<p class="bc-warn">Preencha seu nome em Dados gerais, Ficha cadastral, para identificação no pacote.</p>`}
       </div>
 
       <div class="bc-insc-split">
         <section class="ql-step bc-insc-col">
           <div class="bc-insc-col-h">
             <div>
-              <h4>📚 Meu Currículo Lattes (${listaEsq.length})</h4>
-              <small class="muted">Marque as caixas e arraste em lote, ou arraste um grupo inteiro para o barema</small>
+              <h4>Meu currículo (${listaEsq.length})</h4>
+              <small class="muted">Arraste registros ou grupos para o barema à direita</small>
             </div>
-            <button type="button" class="btn btn-secondary btn-sm ${st.agrupar ? "active" : ""}" id="in-agrupar" title="Agrupar registros conforme categorias e tipos do Lattes">${st.agrupar ? "🗂️ Agrupado" : "📄 Lista simples"}</button>
+            <button type="button" class="btn btn-secondary btn-sm ${st.agrupar ? "active" : ""}" id="in-agrupar" title="Agrupar registros conforme categorias e tipos do Lattes">${st.agrupar ? "Agrupado" : "Lista simples"}</button>
           </div>
           <div class="bc-insc-filters">
-            <input id="in-q" class="form-input" placeholder="Buscar título, revista, ano…" value="${escapeHtml(st.q)}"/>
+            <input id="in-q" class="form-input" placeholder="Buscar título, revista ou ano" value="${escapeHtml(st.q)}"/>
             <select id="in-cat" class="form-select"><option value="">Todas as categorias</option>${catOpts}</select>
             <div class="seg bc-insc-seg">
               <button type="button" data-in-fil="nao" class="${st.filtro === "nao" ? "on" : ""}">Não alocados</button>
@@ -244,7 +245,7 @@ export async function renderInscricaoTool(view) {
             </div>
           </div>
           ${st.selKeys.size ? `<div class="bc-sel-bar">
-            <span><b>${st.selKeys.size}</b> selecionado(s) — arraste qualquer marcado ou:</span>
+            <span><b>${st.selKeys.size}</b> ${st.selKeys.size === 1 ? "selecionado" : "selecionados"}:</span>
             <select class="form-select bc-quick-sel" id="in-batch-alloc"><option value="">Alocar selecionados em…</option>${itemOpts}</select>
             <button type="button" class="btn btn-secondary btn-sm" id="in-sel-clear">Limpar seleção</button>
           </div>` : ""}
@@ -254,8 +255,8 @@ export async function renderInscricaoTool(view) {
         <section class="ql-step bc-insc-col">
           <div class="bc-insc-col-h">
             <div>
-              <h4>📋 Itens do Barema (${escapeHtml(barema?.name || "—")})</h4>
-              <small class="muted">Arraste os comprovantes para o item correspondente · clique no item para expandir</small>
+              <h4>Itens do barema${barema?.name ? `: ${escapeHtml(barema.name)}` : ""}</h4>
+              <small class="muted">Solte os comprovantes no item correspondente; clique no item para expandir</small>
             </div>
             <button type="button" class="btn btn-secondary btn-sm" id="in-toggle-all">${st.openItems.size ? "Recolher tudo" : "Expandir tudo"}</button>
           </div>
@@ -271,13 +272,13 @@ export async function renderInscricaoTool(view) {
                       return `<div class="bc-drop-item ${list.length ? "has" : ""} ${aberto ? "open" : ""}" data-drop-item="${escapeHtml(it.key)}">
                         <div class="bc-drop-head" data-in-toggle-item="${escapeHtml(it.key)}">
                           <div class="bc-drop-title">
-                            <span class="bc-drop-chev">${aberto ? "▾" : "▸"}</span>
+                            <span class="bc-drop-chev">${icone(aberto ? "down" : "right", 16)}</span>
                             ${it.item ? `<span class="bcw-cod">${escapeHtml(it.item)}</span>` : ""}
                             <b>${escapeHtml(it.label)}</b>
                             ${list.length ? `<span class="bc-drop-cnt">${list.length}</span>` : ""}
                           </div>
                           <div class="bc-drop-meta">
-                            <span class="muted">${list.length ? `${list.length} vinculado(s)` : "vazio"}</span>
+                            <span class="muted">${list.length ? `${list.length} ${list.length === 1 ? "vinculado" : "vinculados"}` : "vazio"}</span>
                           </div>
                         </div>
                         ${aberto
@@ -287,10 +288,10 @@ export async function renderInscricaoTool(view) {
                                   const rk = `${s.category}:${s.id}`;
                                   const semComp = !temComprovante(s.rec || {});
                                   return `<li class="bc-drop-rec ${semComp ? "sem-comp" : ""}" data-rec-key="${escapeHtml(rk)}">
-                                    <span class="bc-drag-grip">⋮⋮</span>
+                                    <span class="bc-drag-grip">${icone("more", 16)}</span>
                                     <span class="bc-drop-rec-tit">${s.ano ? `<span class="muted">${escapeHtml(String(s.ano))}</span> ` : ""}${escapeHtml(s.titulo || "(sem título)")}</span>
-                                    ${semComp ? `<span class="bc-err" title="Sem comprovante anexado">⚠️ sem comprovante</span>` : s.rec?.path ? `<button type="button" class="rb-link" data-in-ver="${escapeHtml(rk)}" title="Ver comprovante">📎</button>` : `<span title="Comprovante por link">🔗</span>`}
-                                    <button type="button" class="rb-link bc-drop-rem" data-in-rem="${escapeHtml(rk)}" title="Remover deste item">✕</button>
+                                    ${semComp ? `<span class="bc-err" title="Sem comprovante anexado">sem comprovante</span>` : s.rec?.path ? `<button type="button" class="rb-link" data-in-ver="${escapeHtml(rk)}" title="Ver comprovante" aria-label="Ver comprovante">${icone("clip", 16)}</button>` : ``}
+                                    <button type="button" class="rb-link bc-drop-rem" data-in-rem="${escapeHtml(rk)}" title="Remover deste item" aria-label="Remover">${icone("close", 16)}</button>
                                   </li>`;
                                 })
                                 .join("")}</ul>`
@@ -307,17 +308,17 @@ export async function renderInscricaoTool(view) {
       </div>
 
       <div class="ql-step bc-insc-foot">
-        <label class="rb-switch"><input type="checkbox" id="bc-com-pdf" ${st.semPdf ? "" : "checked"} ${st.busy ? "disabled" : ""}/><i></i><span>Incluir o <b>PDF do currículo com os comprovantes</b>. Todos os registros do banco continuam no pacote, destacando para a banca os itens alocados acima.</span></label>
+        <label class="rb-switch"><input type="checkbox" id="bc-com-pdf" ${st.semPdf ? "" : "checked"} ${st.busy ? "disabled" : ""}/><i></i><span>Incluir o <b>PDF do currículo com comprovantes</b> (todos os registros entram no pacote, destacando os itens alocados).</span></label>
         <div class="ql-actions">
-          <button type="button" class="btn btn-primary" id="bc-export" ${st.busy || !barema ? "disabled" : ""}>${st.busy ? "Gerando o pacote…" : "📦 Gerar pacote de inscrição (.zip)"}</button>
+          <button type="button" class="btn btn-primary" id="bc-export" ${st.busy || !barema ? "disabled" : ""}>${st.busy ? "Gerando o pacote…" : "Gerar pacote (.zip)"}</button>
         </div>
         ${st.progress ? `<div class="bc-progress"><div class="rb-bar"><div class="rb-bar-fill" style="width:${st.progress.pct}%"></div></div><small>${escapeHtml(st.progress.label)}</small></div>` : ""}
-        ${st.result ? `<div class="bc-ok">✅ Pacote gerado: <b>${escapeHtml(st.result.path)}</b> · ${(st.result.bytes / 1048576).toFixed(1)} MB · ${st.result.files} comprovante(s)${st.result.comPdf ? " + PDF do currículo" : ""}
+        ${st.result ? `<div class="bc-ok">Pacote gerado: <b>${escapeHtml(st.result.path)}</b> (${(st.result.bytes / 1048576).toFixed(1).replace(".", ",")} MB, ${st.result.files} ${st.result.files === 1 ? "comprovante" : "comprovantes"}${st.result.comPdf ? " e PDF do currículo" : ""})
           <button type="button" class="rb-link" id="bc-reveal">Mostrar na pasta</button>
           ${st.result.codigo ? `<div class="bc-codigo"><span>Código da inscrição</span><b class="mono" title="${escapeHtml(st.result.codigo)}">${hashCurto(st.result.codigo)}</b>
-            <button type="button" class="btn btn-secondary btn-sm" id="bc-copiar-cod" title="Copia o código completo">📋 Copiar</button>
-            <small>Informe este código no formulário de inscrição (ou no e-mail ao programa). Com ele, a banca confere que o pacote recebido é exatamente o que você gerou. Qualquer alteração no .zip muda o código.</small></div>` : ""}</div>`
-        : ultimo?.codigo ? `<div class="bc-hint">Último pacote gerado com este barema em ${escapeHtml(new Date(ultimo.em).toLocaleString("pt-BR"))}: código da inscrição <b class="mono" title="${escapeHtml(ultimo.codigo)}">${hashCurto(ultimo.codigo)}</b> <button type="button" class="rb-link" id="bc-copiar-cod">copiar</button></div>` : ""}
+            <button type="button" class="btn btn-secondary btn-sm" id="bc-copiar-cod" title="Copia o código completo">Copiar</button>
+            <small>Informe este código no formulário de inscrição para a banca conferir que o .zip não foi alterado.</small></div>` : ""}</div>`
+        : ultimo?.codigo ? `<div class="bc-hint">Último pacote com este barema em ${escapeHtml(new Date(ultimo.em).toLocaleString("pt-BR"))}: código <b class="mono" title="${escapeHtml(ultimo.codigo)}">${hashCurto(ultimo.codigo)}</b> <button type="button" class="rb-link" id="bc-copiar-cod">copiar</button></div>` : ""}
       </div>
     </div>`
   );
@@ -415,7 +416,7 @@ export async function renderInscricaoTool(view) {
       }
     }
     saveDraft(st);
-    showToast(add ? `${add} registro(s) pré-alocados no barema. Revise e ajuste arrastando se necessário.` : "Nenhum novo registro enquadrado automaticamente.", "info");
+    showToast(add ? `${add} ${add === 1 ? "registro pré-alocado" : "registros pré-alocados"} no barema. Revise se necessário.` : "Nenhum novo registro enquadrado automaticamente.", "info");
     rerender();
   });
 
@@ -555,7 +556,7 @@ export async function renderInscricaoTool(view) {
           window.getSelection?.()?.removeAllRanges?.();
           card.classList.add("dragging");
           const tit = keysToMove.length > 1
-            ? `📦 ${keysToMove.length} registros selecionados`
+            ? `${keysToMove.length} registros selecionados`
             : card.querySelector(".bc-drag-tit, .bc-drop-rec-tit")?.textContent?.trim() || "Registro";
           ghost = document.createElement("div");
           ghost.className = "bc-drag-ghost";
@@ -617,7 +618,7 @@ export async function renderInscricaoTool(view) {
   el.querySelector("#bc-export")?.addEventListener("click", async () => {
     if (!barema) return;
     if (barema.onlyWithProof && semCompAlocados > 0) {
-      if (!window.confirm(`Este barema exige comprovante e há ${semCompAlocados} registro(s) alocado(s) sem comprovante anexado. Deseja gerar o pacote mesmo assim?`)) return;
+      if (!window.confirm(`Este barema exige comprovante e há ${semCompAlocados} ${semCompAlocados === 1 ? "registro alocado sem comprovante" : "registros alocados sem comprovante"}. Gerar o pacote mesmo assim?`)) return;
     }
     if (alocadosKeys.size === 0) {
       if (!window.confirm("Nenhum registro foi alocado nos itens do barema ainda. Deseja gerar o pacote mesmo assim?")) return;
@@ -630,7 +631,7 @@ export async function renderInscricaoTool(view) {
     st.progress = { pct: 0, label: "Preparando…" };
     rerender();
     const off = await api.onBackupProgress(({ done, total, name }) => {
-      st.progress = { pct: Math.round((done / Math.max(1, total)) * 100), label: `${done}/${total} · ${name}` };
+      st.progress = { pct: Math.round((done / Math.max(1, total)) * 100), label: `${done}/${total}, ${name}` };
       const bar = view.el.querySelector(".bc-progress .rb-bar-fill");
       const lab = view.el.querySelector(".bc-progress small");
       if (bar) bar.style.width = `${st.progress.pct}%`;
@@ -649,7 +650,7 @@ export async function renderInscricaoTool(view) {
         const { buildFullDossier } = await import("../reportBuilder.js");
         const res = await buildFullDossier({
           compress: false,
-          onProgress: ({ done, total, label }) => mostra(Math.round((done / Math.max(1, total)) * 100), `PDF do currículo · ${label}`),
+          onProgress: ({ done, total, label }) => mostra(Math.round((done / Math.max(1, total)) * 100), `PDF do currículo: ${label}`),
         });
         if (res?.bytes) {
           mostra(100, "Gravando o PDF do currículo…");

@@ -1,7 +1,8 @@
 // Barra de filtros compacta e retrátil + dicas de busca entre categorias.
 
-import { escapeHtml, temComprovante, tipoColor } from "../utils.js";
-import { PALETTE } from "./charts.js";
+import { escapeHtml, temArquivo, tipoColor } from "../utils.js";
+import { PALETTE } from "../paleta.js";
+import { icone } from "../icons.js";
 
 const COLLAPSE_STORAGE_KEY = "lattes_filters_collapsed_v2";
 const QUALIS_ORDER = ["A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4", "B5", "C", "SQ"];
@@ -34,9 +35,8 @@ function readCollapsedPref() {
   try {
     const saved = localStorage.getItem(COLLAPSE_STORAGE_KEY);
     if (saved === "false" || saved === "0") return false;
-    if (saved === "true" || saved === "1") return true;
   } catch { }
-  return false;
+  return true;
 }
 
 function writeCollapsedPref(collapsed) {
@@ -102,8 +102,7 @@ export class FilterBar {
     this.render();
   }
 
-  // comprovante = arquivo anexado ou link (URL/DOI): o link também comprova o registro
-  hasFile = (r) => temComprovante(r);
+  hasFile = (r) => temArquivo(r);
   /** Link do registro: URL preenchida ou DOI no identificador (que também guarda nome de arquivo). */
   hasLink = (r) => Boolean(String(r.url || "").trim()) || /^10\.\d{4,9}\//.test(String(r.identifier || "").trim());
 
@@ -139,8 +138,8 @@ export class FilterBar {
 
   secondaryFilters() {
     const items = [];
-    if (this.yearFrom !== "") items.push({ key: "yearFrom", label: `Ano ≥ ${this.yearFrom}` });
-    if (this.yearTo !== "") items.push({ key: "yearTo", label: `Ano ≤ ${this.yearTo}` });
+    if (this.yearFrom !== "") items.push({ key: "yearFrom", label: `Desde ${this.yearFrom}` });
+    if (this.yearTo !== "") items.push({ key: "yearTo", label: `Até ${this.yearTo}` });
     for (const t of this.tipos) {
       items.push({ key: `tipo:${t}`, label: t, tipo: t });
     }
@@ -153,13 +152,13 @@ export class FilterBar {
     if (this.comp !== "all") {
       items.push({
         key: "comp",
-        label: this.comp === "with" ? "Com comprovante" : "Sem comprovante",
+        label: this.comp === "with" ? "Com PDF" : "Sem PDF",
       });
     }
     if (this.link !== "all") {
       items.push({
         key: "link",
-        label: this.link === "with" ? "Com DOI/Link" : "Sem DOI/Link",
+        label: this.link === "with" ? "Com DOI ou link" : "Sem DOI ou link",
       });
     }
     return items;
@@ -193,16 +192,16 @@ export class FilterBar {
     this.el.innerHTML = `
       <div class="fb-primary">
         <div class="fb-search-wrap">
-          <input type="search" class="fb-search-input" placeholder="Buscar nesta categoria..." aria-label="Buscar nesta categoria" />
+          <input type="search" class="fb-search-input" placeholder="Buscar" aria-label="Buscar nesta categoria" />
           <button type="button" class="fb-search-clear" title="Limpar busca" hidden>&times;</button>
         </div>
-        <button type="button" class="fb-toggle" aria-expanded="${String(!this.collapsed)}" title="Mostrar ou recolher filtros avançados">
+        <button type="button" class="fb-toggle" aria-expanded="${String(!this.collapsed)}" >
           <span>Filtros</span>
           <span class="fb-badge" hidden>0</span>
-          <span class="fb-chevron" aria-hidden="true">▾</span>
+          ${icone("down", 16)}
         </button>
         <div class="fb-chips"></div>
-        <button type="button" class="fb-clear" hidden title="Limpar todos os filtros ativos">✕ Limpar</button>
+        <button type="button" class="fb-clear" hidden title="Limpar todos os filtros ativos">Limpar</button>
       </div>
       <div class="fb-secondary ${this.collapsed ? "hidden" : ""}"></div>
       <div id="cross-category-hints" class="fb-cross-hints hidden" role="region" aria-label="Resultados em outras categorias"></div>
@@ -217,16 +216,8 @@ export class FilterBar {
     this._secondaryEl = this.el.querySelector(".fb-secondary");
     this._crossHintsEl = this.el.querySelector("#cross-category-hints");
 
-    const syncTopSearch = (val) => {
-      const topInput = document.getElementById("input-search");
-      const topClear = document.getElementById("btn-clear-search");
-      if (topInput && topInput.value !== val) topInput.value = val;
-      if (topClear) topClear.style.display = val.length > 0 ? "block" : "none";
-    };
-
     this._searchInput.addEventListener("input", () => {
       const raw = this._searchInput.value;
-      syncTopSearch(raw);
       if (this._searchClear) this._searchClear.hidden = raw.length === 0;
       clearTimeout(this._searchTimer);
       this._searchTimer = setTimeout(() => {
@@ -241,7 +232,6 @@ export class FilterBar {
     this._searchClear.addEventListener("click", () => {
       clearTimeout(this._searchTimer);
       this._searchInput.value = "";
-      syncTopSearch("");
       this.search = "";
       this.updatePrimaryChrome();
       this.renderSecondary();
@@ -261,7 +251,6 @@ export class FilterBar {
       clearTimeout(this._searchTimer);
       this.reset();
       if (this._searchInput) this._searchInput.value = "";
-      syncTopSearch("");
       this.render();
       this.onChange?.();
       this.onSearchChange?.("");
@@ -503,6 +492,12 @@ export class FilterBar {
           </label>
           <button type="button" class="fb-quick ${last5Active ? "active" : ""}" data-fb-quick="5" title="Filtrar últimos 5 anos (${curYear - 4}–${curYear})">Últimos 5 anos</button>
           <button type="button" class="fb-quick ${last10Active ? "active" : ""}" data-fb-quick="10" title="Filtrar últimos 10 anos (${curYear - 9}–${curYear})">Últimos 10 anos</button>
+          <label class="fb-year-pair">
+            <span>DOI ou link</span>
+            <select class="fb-select" data-filter="link" aria-label="DOI ou link">
+              ${opt("all", "Todos", this.link)}${opt("with", "Com", this.link)}${opt("without", "Sem", this.link)}
+            </select>
+          </label>
         </div>
       </div>
       ${tipoRow}

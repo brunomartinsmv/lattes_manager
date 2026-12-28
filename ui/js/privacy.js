@@ -29,7 +29,7 @@ export function onPrivacyChange(fn) {
 /** Botão padrão de mostrar/ocultar (HTML); ligue com bindPrivacyButtons(container). */
 export function privacyButtonHtml(extraClass = "") {
   const on = isRevealed();
-  return `<button type="button" class="btn btn-secondary btn-sm sens-toggle ${extraClass}" data-sens-toggle aria-pressed="${on}" title="Mostrar ou ocultar dados sensíveis (CPF, RG, nascimento, telefone, endereço). Ficam ocultos a cada abertura do app.">${on ? "🙈 Ocultar dados sensíveis" : "👁 Mostrar dados sensíveis"}</button>`;
+  return `<button type="button" class="btn btn-secondary btn-sm sens-toggle ${extraClass}" data-sens-toggle aria-pressed="${on}" title="Mostra ou oculta CPF, RG, nascimento, telefone e endereço">${on ? "Ocultar dados sensíveis" : "Mostrar dados sensíveis"}</button>`;
 }
 
 export function bindPrivacyButtons(root) {
@@ -42,7 +42,7 @@ export function bindPrivacyButtons(root) {
 onPrivacyChange((on) => {
   document.querySelectorAll("[data-sens-toggle]").forEach((b) => {
     b.setAttribute("aria-pressed", String(on));
-    b.textContent = on ? "🙈 Ocultar dados sensíveis" : "👁 Mostrar dados sensíveis";
+    b.textContent = on ? "Ocultar dados sensíveis" : "Mostrar dados sensíveis";
   });
 });
 

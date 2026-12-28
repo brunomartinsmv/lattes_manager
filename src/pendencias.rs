@@ -14,6 +14,8 @@ use std::path::Path;
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     SemComprovante,
+    /// Sem arquivo, mas com link ou DOI: aparece na lista e não conta como pendência.
+    SoLink,
     ArquivoAusente,
     SemDoi,
     SemQualis,
@@ -25,6 +27,7 @@ impl Kind {
     fn key(self) -> &'static str {
         match self {
             Kind::SemComprovante => "sem_comprovante",
+            Kind::SoLink => "so_link",
             Kind::ArquivoAusente => "arquivo_ausente",
             Kind::SemDoi => "sem_doi",
             Kind::SemQualis => "sem_qualis",
@@ -84,6 +87,25 @@ fn tem_link(r: &RecordDto) -> bool {
         })
 }
 
+/// Itens declarados pela própria pessoa, que não têm documento a anexar (espelha
+/// `pedeComprovante` em ui/js/utils.js).
+pub fn pede_comprovante(cat: &str, tipo: Option<&str>) -> bool {
+    let tipo = tipo.unwrap_or_default().trim().to_lowercase();
+    match cat {
+        "dadosgerais" => ![
+            "identificação",
+            "endereço",
+            "idiomas",
+            "texto inicial",
+            "outras informações",
+        ]
+        .iter()
+        .any(|t| tipo.starts_with(t)),
+        "atuacao" => !["linhas de pesquisa", "áreas de atuação"].contains(&tipo.as_str()),
+        _ => true,
+    }
+}
+
 /// Pendências de um registro. `root` é a pasta do currículo, para conferir os arquivos no disco.
 fn of_record(cat: &str, r: &RecordDto, root: &Path) -> Vec<(Kind, Option<String>)> {
     let mut out = Vec::new();
@@ -100,9 +122,12 @@ fn of_record(cat: &str, r: &RecordDto, root: &Path) -> Vec<(Kind, Option<String>
             paths.push(p);
         }
     }
-    // o link (URL, DOI) também comprova o registro
-    if paths.is_empty() && !tem_link(r) {
-        out.push((Kind::SemComprovante, None));
+    if paths.is_empty() && pede_comprovante(cat, r.tipo.as_deref()) {
+        out.push(if tem_link(r) {
+            (Kind::SoLink, None)
+        } else {
+            (Kind::SemComprovante, None)
+        });
     }
     for p in paths {
         if !crate::files::rel_join(root, p).is_file() {
@@ -141,7 +166,9 @@ pub fn scan(conn: &Connection, root: &Path) -> Result<Relatorio, String> {
             if found.is_empty() {
                 continue;
             }
-            rel.registros_com_pendencia += 1;
+            if found.iter().any(|(k, _)| *k != Kind::SoLink) {
+                rel.registros_com_pendencia += 1;
+            }
             let titulo = crate::tools::label_of(&r);
             for (kind, detalhe) in found {
                 *rel.por_tipo.entry(kind.key().to_string()).or_default() += 1;
@@ -233,9 +260,10 @@ mod tests {
             vec![Kind::SemComprovante, Kind::SemAno, Kind::SemTitulo]
         );
         assert!(kinds(&rel, "dadosgerais", 6).is_empty());
-        assert!(
-            kinds(&rel, "bancas", 7).is_empty(),
-            "o link comprova o registro"
+        assert_eq!(
+            kinds(&rel, "bancas", 7),
+            vec![Kind::SoLink],
+            "com link aparece à parte, sem contar como pendência"
         );
         assert_eq!(rel.registros_com_pendencia, 4);
 
@@ -252,8 +280,23 @@ mod tests {
         assert_eq!(rel.por_tipo.get("sem_doi"), Some(&1));
 
         // Mais recentes primeiro; sem ano por último.
-        assert_eq!(rel.itens.first().unwrap().ano, Some(2023));
+        assert_eq!(rel.itens.first().unwrap().ano, Some(2024));
         assert_eq!(rel.itens.last().unwrap().ano, None);
+    }
+
+    #[test]
+    fn itens_declarados_nao_pedem_comprovante() {
+        let tmp = tempfile::tempdir().unwrap();
+        let conn = crate::db::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO dadosgerais (id, tipo, descricao) VALUES
+               (1, 'Endereço', 'Rua'), (2, 'Idiomas', 'Inglês'), (3, 'Identificação', 'Nome'),
+               (4, 'Texto inicial do Currículo Lattes', 'Resumo'), (5, 'Prêmios e títulos', 'Prêmio');",
+        )
+        .unwrap();
+        let rel = scan(&conn, tmp.path()).unwrap();
+        assert_eq!(rel.registros_com_pendencia, 1);
+        assert_eq!(kinds(&rel, "dadosgerais", 5), vec![Kind::SemComprovante]);
     }
 
     #[test]

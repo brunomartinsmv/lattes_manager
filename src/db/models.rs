@@ -921,7 +921,6 @@ pub struct AppStatsDto {
     #[serde(default)]
     pub with_file_by_category: HashMap<String, i64>,
     pub total_mappings: i64,
-    pub db_path: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

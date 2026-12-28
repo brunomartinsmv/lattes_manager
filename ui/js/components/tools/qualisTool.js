@@ -92,13 +92,13 @@ export function renderQualisTool(view) {
       <div class="ql-step">
         <div>
           <b>Tabela do Qualis no banco</b>
-          <p>Exporte a classificação de periódicos na Plataforma Sucupira (.xlsx, .xls, .ods ou .csv) e importe uma vez: os estratos ficam gravados no banco e a planilha não é mais necessária. Importar de novo substitui a tabela.</p>
+          <p>Importe a planilha da Plataforma Sucupira (.xlsx, .xls, .ods ou .csv); reimportar substitui a tabela atual.</p>
           ${info
-            ? `<div class="ql-file" title="${escapeHtml(info.arquivo || "")}">✅ <b>${fmt(info.entradas)}</b> periódicos${info.area ? ` · área <b>${escapeHtml(info.area)}</b>` : ""} · importado de <span class="mono">${escapeHtml(info.arquivo || "planilha")}</span>${info.importado_em ? ` em ${escapeHtml(info.importado_em)}` : ""}</div>`
-            : `<div class="ql-file">Nenhuma tabela importada ainda.</div>`}
+            ? `<div class="ql-file" title="${escapeHtml(info.arquivo || "")}"><b>${fmt(info.entradas)}</b> periódicos${info.area ? `, área <b>${escapeHtml(info.area)}</b>` : ""}, de <span class="mono">${escapeHtml(info.arquivo || "planilha")}</span>${info.importado_em ? ` em ${escapeHtml(info.importado_em)}` : ""}</div>`
+            : `<div class="ql-file">Nenhuma tabela importada.</div>`}
         </div>
         <div class="ql-actions">
-          <button type="button" class="btn btn-primary btn-sm" id="ql-pick" ${st.importing ? "disabled" : ""}>${st.importing ? "Importando…" : info ? "Reimportar planilha" : "Importar planilha"}</button>
+          <button type="button" class="btn ${info ? "btn-secondary" : "btn-primary"} btn-sm" id="ql-pick" ${st.importing ? "disabled" : ""}>${st.importing ? "Importando…" : info ? "Reimportar planilha" : "Importar planilha"}</button>
         </div>
       </div>`;
 
@@ -121,8 +121,8 @@ export function renderQualisTool(view) {
   if (info) {
     body += `
       <div class="ql-tabs" role="tablist">
-        <button type="button" role="tab" class="ql-tab ${st.tab === "revistas" ? "on" : ""}" data-tab="revistas" aria-selected="${st.tab === "revistas"}">📚 Revistas e estatísticas</button>
-        <button type="button" role="tab" class="ql-tab ${st.tab === "comparar" ? "on" : ""}" data-tab="comparar" aria-selected="${st.tab === "comparar"}">🔁 Comparar com meus artigos</button>
+        <button type="button" role="tab" class="ql-tab ${st.tab === "revistas" ? "on" : ""}" data-tab="revistas" aria-selected="${st.tab === "revistas"}">Revistas e estatísticas</button>
+        <button type="button" role="tab" class="ql-tab ${st.tab === "comparar" ? "on" : ""}" data-tab="comparar" aria-selected="${st.tab === "comparar"}">Comparar com meus artigos</button>
       </div>`;
   }
 
@@ -133,11 +133,11 @@ export function renderQualisTool(view) {
       <div class="ql-step">
         <div>
           <b>ISSN dos artigos</b>
-          <p>O ISSN é a forma mais segura de achar a revista. Para os artigos com DOI que ainda não têm ISSN, dá para buscá-lo na OpenAlex (gratuita, sem chave). Sem ISSN correspondente, a comparação usa o nome da revista, ignorando sufixos como "(ONLINE)" e "(IMPRESSO)".</p>
+          <p>A comparação usa o ISSN e, quando falta, o nome da revista (ignorando sufixos como ONLINE e IMPRESSO).</p>
         </div>
         <div class="ql-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="ql-issn" ${st.issnBusy ? "disabled" : ""}>${st.issnBusy ? "Buscando…" : "🔎 Buscar ISSN pela OpenAlex"}</button>
-          ${!p && !st.loading ? `<button type="button" class="btn btn-primary btn-sm" id="ql-run">Comparar com os artigos</button>` : ""}
+          <button type="button" class="btn btn-secondary btn-sm" id="ql-issn" ${st.issnBusy ? "disabled" : ""}>${st.issnBusy ? "Buscando…" : "Buscar ISSN pela OpenAlex"}</button>
+          ${!p && !st.loading ? `<button type="button" class="btn btn-primary btn-sm" id="ql-run">Comparar artigos</button>` : ""}
         </div>
       </div>`;
   }
@@ -154,12 +154,12 @@ export function renderQualisTool(view) {
         <button type="button" class="pd-tile ${st.filter === "sem" ? "active" : ""} ${sem.length ? "bad" : "good"}" data-filter="sem"><b>${fmt(sem.length)}</b><span>sem correspondência</span></button>
         <div class="pd-tile good" aria-hidden="true"><b>${fmt(p.total_artigos)}</b><span>artigos no banco</span></div>
       </div>
-      ${viaNome ? `<p class="ql-note">⚠️ ${fmt(viaNome)} artigo(s) foram encontrados pelo <b>nome da revista</b>, não pelo ISSN. Confira esses antes de aplicar.</p>` : ""}
+      ${viaNome ? `<p class="ql-note">${fmt(viaNome)} ${viaNome === 1 ? "artigo foi encontrado" : "artigos foram encontrados"} pelo <b>nome da revista</b>, não pelo ISSN. Confira antes de aplicar.</p>` : ""}
       <div class="pd-toolbar">
-        <div class="pd-search"><input type="search" id="ql-search" class="form-input" placeholder="Buscar por título, revista, ISSN ou ano…" value="${escapeHtml(st.query)}" aria-label="Buscar artigos" /></div>
+        <div class="pd-search"><input type="search" id="ql-search" class="form-input" placeholder="Buscar por título, revista, ISSN ou ano" value="${escapeHtml(st.query)}" aria-label="Buscar artigos" /></div>
         ${st.filter !== "sem" ? `<div class="pd-toolbar-actions">
           <button type="button" class="btn btn-secondary btn-sm" id="ql-sel-all">${selVisiveis === shown.length && shown.length ? "Desmarcar todos" : "Marcar todos"}</button>
-          <button type="button" class="btn btn-primary btn-sm" id="ql-apply" ${st.sel.size ? "" : "disabled"}>Aplicar Qualis em ${fmt(st.sel.size)} artigo(s)</button>
+          <button type="button" class="btn btn-primary btn-sm" id="ql-apply" ${st.sel.size ? "" : "disabled"}>Aplicar Qualis (${fmt(st.sel.size)})</button>
         </div>` : ""}
       </div>`;
 
@@ -169,10 +169,10 @@ export function renderQualisTool(view) {
             <thead><tr><th>Artigo</th><th>Revista</th><th>ISSN</th></tr></thead>
             <tbody>${semLista.slice(0, MAX_ROWS).map((m) => `<tr>
               <td><div class="pd-title">${escapeHtml(m.titulo)}</div><div class="pd-meta">${m.ano ?? "sem ano"}</div></td>
-              <td>${escapeHtml(m.journal || "—")}</td>
+              <td>${escapeHtml(m.journal || "")}</td>
               <td class="mono">${escapeHtml(m.issn || "sem ISSN")}</td>
             </tr>`).join("")}</tbody></table></div>
-          <p class="pd-more">Sem ISSN, tente "Buscar ISSN pela OpenAlex" e compare de novo. Revistas que não estão na tabela não têm Qualis nesta classificação.</p>`
+          <p class="pd-more">Para artigos sem ISSN, use "Buscar ISSN pela OpenAlex" e compare de novo.</p>`
         : `<p class="pd-empty">Todos os artigos foram encontrados na tabela.</p>`;
     } else {
       body += shown.length
@@ -180,26 +180,26 @@ export function renderQualisTool(view) {
             <thead><tr><th aria-label="Selecionar"></th><th>Artigo</th><th>Revista</th><th>Qualis</th></tr></thead>
             <tbody>${shown.map((m) => {
               const muda = (m.atual || "") !== m.oficial;
-              const capes = m.titulo_tabela ? `${m.titulo_tabela}${m.issn_tabela ? ` · ${m.issn_tabela}` : ""}` : "";
+              const capes = m.titulo_tabela ? `${m.titulo_tabela}${m.issn_tabela ? `, ${m.issn_tabela}` : ""}` : "";
               return `<tr>
                 <td><input type="checkbox" data-id="${m.id}" ${st.sel.has(m.id) ? "checked" : ""} aria-label="Aplicar em ${escapeHtml(m.titulo)}" /></td>
                 <td><div class="pd-title">${escapeHtml(m.titulo)}</div><div class="pd-meta">${m.ano ?? "sem ano"}</div></td>
-                <td>${escapeHtml(m.journal || "—")}<div class="pd-meta mono" title="Na tabela da CAPES: ${escapeHtml(capes)}">${escapeHtml(m.issn || m.issn_tabela || "")}
+                <td>${escapeHtml(m.journal || "")}<div class="pd-meta mono" title="Na tabela da CAPES: ${escapeHtml(capes)}">${escapeHtml(m.issn || m.issn_tabela || "")}
                   ${m.via === "titulo" ? `<span class="ql-via" title="Encontrado pelo nome da revista: ${escapeHtml(capes)}">pelo nome</span>` : ""}</div></td>
                 <td class="ql-q">${muda
-                  ? `<span class="ql-old">${escapeHtml(m.atual || "vazio")}</span> → <b>${escapeHtml(m.oficial)}</b>`
+                  ? `<span class="ql-old">${escapeHtml(m.atual || "vazio")}</span> para <b>${escapeHtml(m.oficial)}</b>`
                   : `<b>${escapeHtml(m.oficial)}</b>`}</td>
               </tr>`;
             }).join("")}</tbody></table></div>
             ${lista.length > shown.length ? `<p class="pd-more">Mostrando ${shown.length} de ${fmt(lista.length)}. Use a busca para ver os demais.</p>` : ""}`
-        : `<p class="pd-empty">Nenhum artigo nesta lista.</p>`;
+        : `<p class="pd-empty">Nenhum artigo nesta lista. Limpe a busca ou troque o filtro.</p>`;
     }
   }
   body += `</div>`;
 
   view.shell(
     "Qualis oficial da CAPES",
-    "Importe a classificação oficial para o banco, consulte revistas e padronize o Qualis dos artigos, conferindo cada mudança antes de gravar.",
+    "",
     body
   );
 
@@ -230,7 +230,7 @@ export function renderQualisTool(view) {
     try {
       const r = await api.fillIssnOpenalex();
       const msg = r.consultados
-        ? `ISSN encontrado para ${fmt(r.preenchidos)} de ${fmt(r.consultados)} artigo(s) com DOI.`
+        ? `ISSN encontrado para ${fmt(r.preenchidos)} de ${fmt(r.consultados)} ${r.consultados === 1 ? "artigo" : "artigos"} com DOI.`
         : "Todos os artigos com DOI já têm ISSN.";
       showToast(r.erros?.length ? `${msg} Avisos: ${r.erros.join("; ")}` : msg, r.erros?.length ? "warning" : "success", 6000);
       if (r.preenchidos) invalidateCatalog(st);
@@ -275,11 +275,11 @@ export function renderQualisTool(view) {
       .filter((m) => st.sel.has(m.id))
       .map((m) => ({ id: m.id, qualis: m.oficial, issn: m.issn_tabela || null }));
     if (!items.length) return;
-    if (!window.confirm(`Gravar o Qualis oficial em ${items.length} artigo(s)?`)) return;
+    if (!window.confirm(`Gravar o Qualis oficial em ${items.length} ${items.length === 1 ? "artigo" : "artigos"}?`)) return;
     try {
       const r = await api.qualisApply(items);
       showToast(
-        r.erros?.length ? `${r.ok} atualizado(s); ${r.erros.length} erro(s): ${r.erros.slice(0, 3).join("; ")}` : `Qualis atualizado em ${r.ok} artigo(s).`,
+        r.erros?.length ? `${r.ok} ${r.ok === 1 ? "atualizado" : "atualizados"}, ${r.erros.length} ${r.erros.length === 1 ? "erro" : "erros"}: ${r.erros.slice(0, 3).join("; ")}` : `Qualis atualizado em ${r.ok} ${r.ok === 1 ? "artigo" : "artigos"}.`,
         r.erros?.length ? "warning" : "success",
         6000
       );

@@ -1,0 +1,12 @@
+[Unit]
+Description=Lattes Manager, entrada do Drive e cópia para Google Drive e OneDrive
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/lattes-sync
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+UMask=0077
+TimeoutStartSec=3600

@@ -1,0 +1,20 @@
+[Unit]
+Description=Lattes Manager local, sem cadastro (127.0.0.1:8792, tailnet :8452)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/lattes-manager
+EnvironmentFile=%h/.config/lattes-manager/servidor.env
+Environment=TMPDIR=%h/.cache/lattes-manager/tmp
+Environment=LATTES_ENTRADA=%h/.local/share/lattes-manager/entrada
+Environment=GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1
+ExecStart=/usr/bin/xvfb-run -a -s "-screen 0 800x600x24 -nolisten tcp" %h/.local/bin/lattes-manager --servir 127.0.0.1:8792
+Restart=always
+RestartSec=5
+Nice=10
+UMask=0077
+MemoryMax=2G
+
+[Install]
+WantedBy=default.target

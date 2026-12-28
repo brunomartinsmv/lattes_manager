@@ -565,7 +565,7 @@ fn batch_file(p: &Path) -> Option<BatchFile> {
 /// Seleção de vários comprovantes de uma vez (PDF e imagens).
 #[tauri::command]
 pub fn pick_files() -> Result<Vec<BatchFile>, String> {
-    let picked = rfd::FileDialog::new()
+    let picked = crate::web::FileDialog::new()
         .set_title("Selecionar comprovantes para importar")
         .add_filter("PDF e imagens", BATCH_EXTS)
         .pick_files()

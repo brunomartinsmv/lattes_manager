@@ -73,7 +73,7 @@ pub fn get_profile_photo(state: tauri::State<'_, AppState>) -> Result<Option<Str
 /// Abre o diálogo de imagem e grava a escolhida como foto de perfil. `None` se cancelado.
 #[tauri::command]
 pub fn pick_profile_photo(state: tauri::State<'_, AppState>) -> Result<Option<String>, String> {
-    let Some(src) = rfd::FileDialog::new()
+    let Some(src) = crate::web::FileDialog::new()
         .set_title("Selecionar foto de perfil")
         .add_filter("Imagens PNG ou JPG", &["png", "jpg", "jpeg"])
         .pick_file()
@@ -130,7 +130,7 @@ pub fn select_save_path(
         ),
         _ => ("Salvar comprovantes em PDF", "PDF (*.pdf)", "pdf"),
     };
-    let picked = rfd::FileDialog::new()
+    let picked = crate::web::FileDialog::new()
         .set_title(title)
         .set_directory(crate::strip_verbatim(&state.root_dir))
         .set_file_name(&suggested_name)

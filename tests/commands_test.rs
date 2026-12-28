@@ -372,7 +372,7 @@ fn test_subfolder_mappings_and_stats() {
     assert_eq!(producoes_maps[0].description, "Artigos Internacionais");
 
     // 3. Stats verification
-    let stats = commands::get_app_stats_impl(&db, root_path).unwrap();
+    let stats = commands::get_app_stats_impl(&db).unwrap();
     assert_eq!(stats.total_mappings, all_maps.len() as i64);
     assert_eq!(stats.total_records, 0);
 }

@@ -128,7 +128,7 @@ export class Previewer {
     this.filenameEl.textContent = title;
     this.filepathEl.textContent = subtitle;
     this.filepathEl.title = "";
-    this.counterEl.textContent = "–";
+    this.counterEl.textContent = "";
     this.btnPrev.disabled = this.btnNext.disabled = true;
     this.setFileActions(false);
     this.drawer.classList.add("open");
@@ -160,9 +160,7 @@ export class Previewer {
     this.pendingToken = null;
     this.previewModeOptions = options;
     this.currentBytes = bytes;
-    // Usamos Blob URL para que o visualizador interno do WebView2
-    // NÃO receba a URL "http://asset.localhost/C:/Users/..." que faz o navegador sugerir o nome
-    // com caminho completo C_Users_tiago_AppData_...
+    // com blob o navegador não sugere o caminho completo como nome do arquivo
     this.blobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
     this.list = [{
       id: "__blob",
@@ -180,7 +178,7 @@ export class Previewer {
     this.blobUrl = null;
   }
 
-  /** 📂 e ↗ só fazem sentido para arquivos em disco. 💾 funciona com bytes em memória ou arquivo. */
+  /** e só fazem sentido para arquivos em disco. funciona com bytes em memória ou arquivo. */
   setFileActions(on) {
     for (const id of ["btn-drawer-reveal", "btn-drawer-open-system"]) {
       const b = document.getElementById(id);
@@ -201,6 +199,7 @@ export class Previewer {
     if (rec.blobUrl) return this.showBlob(rec);
     this.pendingToken = null;
     if (this.blobUrl) this.releaseBlob();
+    this.currentBytes = null;
     this.setFileActions(true);
     const rel = rec.path || null;
     const name = rec.file || (rel || rec.absPath || "").split(/[\\/]/).pop() || "comprovante";
@@ -208,7 +207,7 @@ export class Previewer {
 
     this.filenameEl.textContent = name;
     const label = rec.titulo || rec.descricao || rec.disciplina || rec.aluno || "";
-    this.filepathEl.textContent = [rec.ano, label].filter(Boolean).join(" · ") || rel || rec.absPath || "";
+    this.filepathEl.textContent = [rec.ano, label].filter(Boolean).join(", ") || rel || rec.absPath || "";
     this.filepathEl.title = rel || rec.absPath || "";
     this.counterEl.textContent = `${this.index + 1} / ${this.list.length}`;
     const many = this.list.length > 1;
@@ -221,14 +220,16 @@ export class Previewer {
       } else if (rec.attachments && rec.attachments.length > 1) {
         this.attTabsEl.style.display = "flex";
         this.attTabsEl.innerHTML = `
-          <span style="font-size:11px; font-weight:600; color:var(--text-muted); margin-right:4px;">Comprovantes (${rec.attachments.length}):</span>
+          <span style="font-size:var(--t-s); font-weight:600; color:var(--text-muted); margin-right:4px;">Comprovantes (${rec.attachments.length}):</span>
+          <div class="seg" role="group" aria-label="Comprovantes">
           ${rec.attachments
             .map((att, i) => {
               const active = (att.path === rec.path);
               const lbl = att.description || att.file || `Anexo ${i + 1}`;
-              return `<button type="button" class="btn btn-xs ${active ? "btn-primary" : "btn-secondary"}" data-att-idx="${i}" style="font-size:11px; padding:3px 8px; border-radius:12px;">📎 ${escapeHtml(lbl)}</button>`;
+              return `<button type="button" class="${active ? "on" : ""}" data-att-idx="${i}">${escapeHtml(lbl)}</button>`;
             })
             .join("")}
+          </div>
         `;
         this.attTabsEl.querySelectorAll("[data-att-idx]").forEach((btn) => {
           btn.addEventListener("click", () => {
@@ -281,18 +282,16 @@ export class Previewer {
     const compress = Boolean(o.compress);
     const design = getTheme(o.design).id;
     const sep = `<span style="width:1px; height:16px; background:var(--border-color); margin:0 4px;"></span>`;
-    const lbl = (t) => `<span style="font-size:11px; font-weight:600; color:var(--text-muted); margin-right:4px;">${t}</span>`;
-    const chip = (on, attr, t) => `<button type="button" class="btn btn-xs ${on ? "btn-primary" : "btn-secondary"}" ${attr} style="font-size:11px; padding:3px 9px; border-radius:12px;">${t}</button>`;
+    const lbl = (t) => `<span style="font-size:var(--t-s); font-weight:600; color:var(--text-muted); margin-right:4px;">${t}</span>`;
+    const chip = (on, attr, t) => `<button type="button" class="${on ? "on" : ""}" ${attr}>${t}</button>`;
     this.attTabsEl.style.display = "flex";
     this.attTabsEl.innerHTML = `
       ${lbl("Páginas:")}
-      ${chip(!firstOnly, 'data-preview-mode="full"', "📚 Inteiro")}
-      ${chip(firstOnly, 'data-preview-mode="first"', "📄 1ª pág.")}
+      <div class="seg" role="group" aria-label="Páginas">${chip(!firstOnly, 'data-preview-mode="full"', "Inteiro")}${chip(firstOnly, 'data-preview-mode="first"', "1ª pág.")}</div>
       ${sep}${lbl("Qualidade:")}
-      ${chip(!compress, 'data-preview-qual="high"', "💎 Máxima")}
-      ${chip(compress, 'data-preview-qual="compact"', "🗜️ Compactado")}
+      <div class="seg" role="group" aria-label="Qualidade">${chip(!compress, 'data-preview-qual="high"', "Máxima")}${chip(compress, 'data-preview-qual="compact"', "Compactado")}</div>
       ${sep}${lbl("Layout:")}
-      <select data-preview-design class="form-select" style="font-size:11px; padding:2px 8px; height:auto; width:auto; border-radius:12px;" title="Design do PDF (capa, cabeçalhos e sumário)">
+      <select data-preview-design class="form-select" style="font-size:var(--t-s); padding:2px 8px; height:auto; width:auto; border-radius:var(--radius-lg);" title="Design do PDF (capa, cabeçalhos e sumário)">
         ${REPORT_THEMES.map((t) => `<option value="${t.id}" ${t.id === design ? "selected" : ""} title="${escapeHtml(t.desc)}">${escapeHtml(t.name)}</option>`).join("")}
       </select>`;
     const muda = (mudanca) => o.onToggle?.({ firstPageOnly: firstOnly, compress, design, ...mudanca });
@@ -419,7 +418,6 @@ export class Previewer {
   renderMissing(name, rel, err) {
     this.contentEl.innerHTML = `
       <div class="preview-fallback-card">
-        <div class="preview-fallback-icon">⚠️</div>
         <h3 class="preview-fallback-title">Arquivo não encontrado</h3>
         <p class="preview-fallback-desc">O comprovante <b>${escapeHtml(name)}</b> está registrado, mas não existe mais no disco.<br><code>${escapeHtml(rel || "")}</code></p>
         <p class="preview-fallback-desc muted" style="font-size: calc(11px * var(--font-scale, 1))">${escapeHtml(err)}</p>
@@ -429,10 +427,9 @@ export class Previewer {
   renderFallback(name, rel, msg) {
     this.contentEl.innerHTML = `
       <div class="preview-fallback-card">
-        <div class="preview-fallback-icon">📁</div>
         <h3 class="preview-fallback-title">${escapeHtml(name)}</h3>
         <p class="preview-fallback-desc">${escapeHtml(msg)}<br><code>${escapeHtml(rel || "")}</code></p>
-        <button type="button" class="btn btn-primary" id="btn-preview-direct-open">Abrir em programa externo</button>
+        <button type="button" class="btn btn-secondary" id="btn-preview-direct-open">Abrir em programa externo</button>
       </div>`;
     document.getElementById("btn-preview-direct-open")?.addEventListener("click", () => this.openInSystem());
   }
@@ -471,13 +468,13 @@ export class Previewer {
 
       if (this.currentBytes) {
         await api.writeReport(this.currentBytes);
-      } else if (this.current?.absPath) {
-        const bytes = await api.readFileBytes(this.current.absPath);
+      } else if (this.current?.path || this.current?.absPath) {
+        const bytes = await api.readFileBytes(this.current.path || this.current.absPath);
         await api.writeReport(bytes);
       } else {
         throw new Error("Conteúdo do arquivo não disponível");
       }
-      showToast(`PDF salvo com sucesso!`, "success", 4000);
+      showToast("PDF salvo.", "success", 4000);
     } catch (e) {
       showToast(`Erro ao salvar PDF: ${e?.message || e}`, "error", 5000);
     }

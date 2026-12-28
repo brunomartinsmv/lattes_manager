@@ -76,7 +76,7 @@ pub fn import_lattes_xml_impl(
 
 #[tauri::command]
 pub fn select_xml_file() -> Result<Option<String>, String> {
-    Ok(rfd::FileDialog::new()
+    Ok(crate::web::FileDialog::new()
         .set_title("Selecionar XML do Currículo Lattes")
         .add_filter("Currículo Lattes (*.xml, *.zip)", &["xml", "zip"])
         .add_filter("Todos os Arquivos (*.*)", &["*"])

@@ -4,6 +4,18 @@ use lattes_app::commands;
 use lattes_app::db;
 use lattes_app::AppState;
 fn main() {
+    // Modo servidor: a interface sai por HTTP e a janela (escondida) só recebe os comandos
+    let servidor = lattes_app::web::endereco().map(|e| {
+        lattes_app::web::preparar(&e).unwrap_or_else(|erro| {
+            eprintln!("{erro}");
+            std::process::exit(1);
+        })
+    });
+    let mut contexto = tauri::generate_context!();
+    if servidor.is_some() {
+        contexto.config_mut().app.windows.clear();
+    }
+
     // Pasta de dados: configurada em Configurações › Pasta de dados, ou detectada
     let (root_dir, _from_config) = lattes_app::config::resolve_data_dir();
     let canonical_root =
@@ -28,6 +40,13 @@ fn main() {
                 let st = handle.state::<AppState>();
                 let _ = commands::update_doc_index(&st);
             });
+            if let Some(s) = servidor {
+                let vazia = tauri::WebviewUrl::App("img/logo.png".into());
+                tauri::WebviewWindowBuilder::new(app, "main", vazia)
+                    .visible(false)
+                    .build()?;
+                lattes_app::web::iniciar(app.handle().clone(), s);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -62,6 +81,7 @@ fn main() {
             commands::check_update,
             commands::install_update,
             commands::get_release_notes,
+            commands::get_changelog,
             commands::focus_main_window,
             commands::get_cadastro,
             commands::salvar_cadastro,
@@ -170,6 +190,6 @@ fn main() {
             commands::add_record_attachment,
             commands::remove_record_attachment,
         ])
-        .run(tauri::generate_context!())
+        .run(contexto)
         .expect("error while running tauri application");
 }

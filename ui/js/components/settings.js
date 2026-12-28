@@ -13,110 +13,41 @@ import {
   saveCategoryOverride,
   resetCategoryOverride,
   categoryColor,
+  DEFAULT_QUALIS,
 } from "../utils.js";
-import { PALETTE } from "./charts.js";
+import { PALETTE } from "../paleta.js";
 import { ACCENTS, MODES, DENSITIES, FONT_SIZES, MOTION, getTheme } from "../theme.js";
+import { icone, iconeCategoria, nomeIcone, ICONES_CATEGORIA } from "../icons.js";
 
-export const DEFAULT_QUALIS = ["", "A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4", "B5", "C", "SQ"];
 
-const ICON_CATEGORIES = [
-  {
-    id: "ensino",
-    label: "Ensino e Formação",
-    icons: ["🎓", "📚", "📖", "🏫", "🧑‍🏫", "✏️", "🖊️", "📐", "📏", "🎒", "📓", "🗂️"],
-  },
-  {
-    id: "pesquisa",
-    label: "Pesquisa e Ciência",
-    icons: ["🔬", "🧪", "🧬", "⚗️", "🔭", "🧫", "🧲", "⚛️", "📊", "📈", "📉", "🧮"],
-  },
-  {
-    id: "agro",
-    label: "Agrárias, Biologia e Ambiente",
-    icons: ["🌱", "🌾", "🌿", "🌳", "🍃", "🌽", "🌻", "🚜", "🌍", "💧", "☀️", "🐝"],
-  },
-  {
-    id: "producoes",
-    label: "Produções, Escrita e Editorial",
-    icons: ["📄", "📝", "📰", "📑", "📘", "📙", "📗", "📕", "🖋️", "📋", "🗃️", "🔖"],
-  },
-  {
-    id: "gestao",
-    label: "Gestão, Bancas e Institucional",
-    icons: ["🏛️", "⚖️", "💼", "🗳️", "🤝", "🪪", "📌", "📎", "🏢", "🧭", "📜", "🔐"],
-  },
-  {
-    id: "eventos",
-    label: "Prêmios, Eventos e Extensão",
-    icons: ["🏆", "🎖️", "🥇", "🏅", "🎤", "📣", "🎙️", "🎪", "🎭", "🌐", "🎯", "⭐"],
-  },
-  {
-    id: "tecnologia",
-    label: "Tecnologia, Patentes e Engenharia",
-    icons: ["💡", "🛠️", "⚙️", "💻", "🖥️", "🤖", "📡", "🔋", "🧱", "🏗️", "🔧", "📦"],
-  },
-  {
-    id: "geral",
-    label: "Pessoas, Saúde e Geral",
-    icons: ["👤", "👥", "🧠", "🩺", "💊", "🏥", "🗣️", "✈️", "🏳️", "📺", "📷", "🎨"],
-  },
-];
-
-function renderIconPickerHtml(selectedIcon = "🗂️") {
-  const totalIcons = ICON_CATEGORIES.reduce((acc, cat) => acc + cat.icons.length, 0);
-  const current = selectedIcon || "🗂️";
+function renderIconPickerHtml(selectedIcon) {
+  const atual = nomeIcone(selectedIcon);
   return `
     <div class="cc-icon-picker">
-      <div class="cc-icon-head">
-        <div class="cc-icon-head-left">
-          <span class="rb-label" style="margin:0">Ícone</span>
-          <span class="cc-icon-selected-preview" id="cc-icon-preview" title="Ícone selecionado">${escapeHtml(current)}</span>
-          <span class="cc-icon-count">${totalIcons} opções em ${ICON_CATEGORIES.length} categorias</span>
-        </div>
-        <div class="cc-icon-cat-pills">
-          <button type="button" class="cc-icon-cat-pill on" data-icon-cat="all">Todas</button>
-          ${ICON_CATEGORIES.map((cat) => `<button type="button" class="cc-icon-cat-pill" data-icon-cat="${cat.id}">${escapeHtml(cat.label)}</button>`).join("")}
-        </div>
-      </div>
-      <div class="cc-icon-groups" id="cc-icon-groups">
-        ${ICON_CATEGORIES.map((cat) => `
-          <div class="cc-icon-group" data-icon-group="${cat.id}">
-            <div class="cc-icon-group-title">${escapeHtml(cat.label)}</div>
-            <div class="cc-icons">
-              ${cat.icons.map((i) => `<button type="button" class="cc-icon ${current === i ? "on" : ""}" data-icon="${i}" title="${escapeHtml(cat.label)}: ${i}">${i}</button>`).join("")}
-            </div>
-          </div>
-        `).join("")}
+      <span class="rb-label">Ícone</span>
+      <div class="cc-icons">
+        ${ICONES_CATEGORIA.map((i) => `<button type="button" class="cc-icon ${atual === i ? "on" : ""}" data-icon="${i}" aria-label="Ícone ${i}" aria-pressed="${atual === i}">${icone(i, 20)}</button>`).join("")}
       </div>
     </div>`;
 }
 
 function bindIconPicker(rootEl, onPick) {
-  const previewEl = rootEl.querySelector("#cc-icon-preview");
-  const groupsWrap = rootEl.querySelector("#cc-icon-groups");
   rootEl.querySelectorAll("[data-icon]").forEach((b) =>
     b.addEventListener("click", () => {
-      if (previewEl) previewEl.textContent = b.dataset.icon;
-      rootEl.querySelectorAll("[data-icon]").forEach((x) => x.classList.toggle("on", x === b));
-      onPick && onPick(b.dataset.icon);
-    })
-  );
-  rootEl.querySelectorAll("[data-icon-cat]").forEach((pill) =>
-    pill.addEventListener("click", () => {
-      const catId = pill.dataset.iconCat;
-      rootEl.querySelectorAll("[data-icon-cat]").forEach((p) => p.classList.toggle("on", p === pill));
-      rootEl.querySelectorAll("[data-icon-group]").forEach((grp) => {
-        grp.hidden = catId !== "all" && grp.dataset.iconGroup !== catId;
+      rootEl.querySelectorAll("[data-icon]").forEach((x) => {
+        x.classList.toggle("on", x === b);
+        x.setAttribute("aria-pressed", String(x === b));
       });
-      if (groupsWrap) groupsWrap.classList.toggle("is-filtered", catId !== "all");
+      onPick?.(b.dataset.icon);
     })
   );
 }
 
 export class SettingsView {
-  constructor({ container, onChanged, onTheme, onCategories, onBackup }) {
+  constructor({ container, onChanged, onTheme, onCategories, onBackup, onTour }) {
     this.container = container;
     this.onBackup = onBackup;
+    this.onTour = onTour;
     this.onCategories = onCategories;
     this.onChanged = onChanged;
     this.onTheme = onTheme;
@@ -149,7 +80,7 @@ export class SettingsView {
       name: finalName,
       group: finalGroup,
       subtitle: subtitle ?? "",
-      icon: icon || "🗂️",
+      icon: icon || "folder",
     });
     await api.setSetting("options.category_overrides", savedOv).catch(() => { });
     if (this.onCategories) await this.onCategories();
@@ -164,63 +95,64 @@ export class SettingsView {
   }
 
   render() {
-    const cats = Object.entries(CATEGORY_SCHEMAS);
+    const cats = Object.entries(CATEGORY_SCHEMAS).filter(([, s]) => !s.legacy);
     const isQualis = this.active === "__qualis";
-    const isApp = this.active === "__aparencia" || this.active === "__dados" || this.active === "__categorias" || this.active === "__scholar";
+    const isApp = this.active === "__aparencia" || this.active === "__dados" || this.active === "__categorias" || this.active === "__scholar" || this.active === "__sobre";
     const schema = CATEGORY_SCHEMAS[this.active];
     const opts = isQualis || isApp
       ? []
       : this.mappings.filter((m) => m.category_group.toLowerCase() === (schema.dbGroup || schema.group).toLowerCase());
     const ccReady = this.active === "__categorias" && this._ccLoaded && this.cc;
 
+    const itensDe = (grupo) => this.mappings.filter((m) => m.category_group.toLowerCase() === grupo.toLowerCase()).length;
+    const secoes = [
+      ["Aplicativo", [["__aparencia", "Aparência"], ["__dados", "Pasta de dados"], ["__categorias", "Categorias"], ["__scholar", "Google Scholar e APIs"], ["__backup", "Segurança e backup"]]],
+      ["Ajuda", [["__tour", "Rever o tour"], ["__sobre", "Sobre"]]],
+      ["Listas de opções", [
+        ...cats.map(([k, s]) => [k, s.group, itensDe(s.dbGroup || s.group)]),
+        ["__qualis", "Qualis", this.qualis.filter(Boolean).length],
+      ]],
+    ];
+
     this.container.innerHTML = `
       <div class="settings-layout">
+        <select class="form-select settings-escolha" aria-label="Seção das configurações">
+          ${secoes.map(([titulo, itens]) => `<optgroup label="${titulo}">${itens.map(([k, nome]) => `<option value="${k}" ${this.active === k ? "selected" : ""}>${escapeHtml(nome)}</option>`).join("")}</optgroup>`).join("")}
+        </select>
         <aside class="settings-menu">
-          <div class="settings-menu-title">Aplicativo</div>
-          <button class="settings-tab ${this.active === "__aparencia" ? "on" : ""}" data-tab="__aparencia"><span>🎨 Aparência</span></button>
-          <button class="settings-tab ${this.active === "__dados" ? "on" : ""}" data-tab="__dados"><span>💾 Pasta de dados</span></button>
-          <button class="settings-tab ${this.active === "__categorias" ? "on" : ""}" data-tab="__categorias"><span>🗂️ Categorias</span></button>
-          <button class="settings-tab ${this.active === "__scholar" ? "on" : ""}" data-tab="__scholar"><span>🎓 Google Scholar & APIs</span></button>
-          <button class="settings-tab" data-tab="__backup" title="Criar backup (com ou sem os arquivos) e restaurar backups"><span>🛡️ Segurança e backup</span><span class="cnt">→</span></button>
-          <div class="settings-menu-title" style="margin-top:14px">Listas de opções</div>
-          ${cats
-        .map(([k, s]) => {
-          const dbGroup = (s.dbGroup || s.group).toLowerCase();
-          const n = this.mappings.filter((m) => m.category_group.toLowerCase() === dbGroup).length;
-          return `<button class="settings-tab ${this.active === k ? "on" : ""}" data-tab="${k}">
-                <span>${escapeHtml(s.group)}</span><span class="cnt">${n}</span></button>`;
-        })
-        .join("")}
-          <div class="settings-menu-title" style="margin-top:14px">Campos extras</div>
-          <button class="settings-tab ${isQualis ? "on" : ""}" data-tab="__qualis"><span>Qualis (Produções)</span><span class="cnt">${this.qualis.filter(Boolean).length}</span></button>
+          ${secoes.map(([titulo, itens]) => `<div class="settings-menu-title">${titulo}</div>
+          ${itens.map(([k, nome, n]) => `<button type="button" class="settings-tab ${this.active === k ? "on" : ""}" data-tab="${k}"><span>${escapeHtml(nome)}</span>${n === undefined ? "" : `<span class="cnt">${n}</span>`}</button>`).join("")}`).join("")}
         </aside>
         <section class="settings-panel">
-          ${this.active === "__aparencia" ? this.renderAppearance() : this.active === "__scholar" ? this.renderScholar() : this.active === "__dados" || (this.active === "__categorias" && !ccReady) ? `<div class="loading-state" style="display:flex"><div class="spinner"></div></div>` : isQualis ? this.renderQualis() : ccReady ? "" : this.renderOptions(this.active, schema, opts)}
+          ${this.active === "__aparencia" ? this.renderAppearance() : this.active === "__scholar" ? this.renderScholar() : this.active === "__dados" || this.active === "__sobre" || (this.active === "__categorias" && !ccReady) ? `<div class="loading-state" style="display:flex"><div class="spinner"></div></div>` : isQualis ? this.renderQualis() : ccReady ? "" : this.renderOptions(this.active, schema, opts)}
         </section>
       </div>`;
 
-    this.container.querySelectorAll("[data-tab]").forEach((b) =>
-      b.addEventListener("click", () => {
-        if (b.dataset.tab === "__backup") return this.onBackup && this.onBackup();
-        if (b.dataset.tab === "__categorias") this._ccLoaded = false;
-        if (b.dataset.tab === "__scholar") {
-          this.loadScholarConfig();
-        }
-        if (this.active !== b.dataset.tab) {
-          this.optRenameOpen = false;
-          this._optDraft = null;
-        }
-        this.active = b.dataset.tab;
-        this.render();
-      })
-    );
+    this.container.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => this.abrirSecao(b.dataset.tab)));
+    this.container.querySelector(".settings-escolha").addEventListener("change", (e) => this.abrirSecao(e.target.value));
     if (this.active === "__aparencia") this.bindAppearance();
     else if (this.active === "__scholar") this.bindScholar();
     else if (this.active === "__dados") this.loadDataDir();
+    else if (this.active === "__sobre") this.loadAbout();
     else if (this.active === "__categorias") {
       if (ccReady) this.renderCategories();
       else this.loadCategories();
     } else isQualis ? this.bindQualis() : this.bindOptions(this.active, schema);
+  }
+
+  abrirSecao(secao) {
+    if (secao === "__backup" || secao === "__tour") {
+      this.container.querySelector(".settings-escolha").value = this.active;
+      return secao === "__tour" ? this.onTour?.() : this.onBackup?.();
+    }
+    if (secao === "__categorias") this._ccLoaded = false;
+    if (secao === "__scholar") this.loadScholarConfig();
+    if (this.active !== secao) {
+      this.optRenameOpen = false;
+      this._optDraft = null;
+    }
+    this.active = secao;
+    this.render();
   }
 
   // ---------------- Aparência ----------------
@@ -229,7 +161,7 @@ export class SettingsView {
     return `
       <div class="settings-head"><div>
         <h2>Aparência</h2>
-        <p>Tema, cor de destaque, tamanho da letra e densidade. As preferências ficam salvas neste computador.</p>
+        <p>Preferências salvas neste navegador.</p>
       </div></div>
       <div class="ap-section" style="margin-top:0">
         <h3>Tema</h3>
@@ -238,14 +170,13 @@ export class SettingsView {
         .map(
           ([k, label]) => `<button type="button" class="ap-mode ${t.mode === k ? "on" : ""}" data-mode="${k}">
               <div class="ap-prev ${k}"><div class="sb"></div><div class="mn"><i></i><i></i><i style="width:80%"></i><i style="width:45%"></i></div></div>
-              ${label}${k === "system" ? '<div class="muted" style="font-weight:500;font-size: calc(11.5px * var(--font-scale, 1))">segue o Windows</div>' : ""}</button>`
+              ${label}${k === "system" ? '<div class="muted" style="font-weight:500;font-size: calc(11.5px * var(--font-scale, 1))">segue o sistema</div>' : ""}</button>`
         )
         .join("")}
         </div>
       </div>
       <div class="ap-section">
         <h3>Cor de destaque</h3>
-        <p class="hint">Usada em botões, seleções e realces.</p>
         <div class="ap-accents">
           ${Object.entries(ACCENTS)
         .map(([k, a]) => `<button type="button" class="ap-accent ${t.accent === k ? "on" : ""}" data-accent="${k}" style="--a:${a.c}"><i></i>${a.name}</button>`)
@@ -254,7 +185,7 @@ export class SettingsView {
       </div>
       <div class="ap-section">
         <h3>Densidade</h3>
-        <p class="hint">Compacta mostra mais linhas por tela nas tabelas.</p>
+        <p class="hint">Compacta exibe mais linhas nas tabelas.</p>
         <div class="seg">
           ${Object.entries(DENSITIES)
         .map(([k, l]) => `<button type="button" data-density="${k}" class="${t.density === k ? "on" : ""}">${l}</button>`)
@@ -263,7 +194,6 @@ export class SettingsView {
       </div>
       <div class="ap-section">
         <h3>Tamanho da letra</h3>
-        <p class="hint">Ajusta a escala dos textos em todo o aplicativo.</p>
         <div class="seg">
           ${Object.entries(FONT_SIZES)
         .map(([k, l]) => `<button type="button" data-fontsize="${k}" class="${(t.fontSize || "md") === k ? "on" : ""}">${l}</button>`)
@@ -272,7 +202,7 @@ export class SettingsView {
       </div>
       <div class="ap-section">
         <h3>Animações</h3>
-        <p class="hint">Fluido usa transições suaves entre telas; Reduzido deixa tudo instantâneo.</p>
+        <p class="hint">Reduzido remove transições entre telas.</p>
         <div class="seg">
           ${Object.entries(MOTION)
         .map(([k, l]) => `<button type="button" data-motion="${k}" class="${(t.motion || "full") === k ? "on" : ""}">${l}</button>`)
@@ -281,7 +211,7 @@ export class SettingsView {
       </div>
       <div class="ap-section">
         <h3>Fechamento facilitado</h3>
-        <p class="hint">Quando ativado, clicar fora de uma janela (cadastro, importação etc.) a fecha. Desativado, ela só fecha em Cancelar ou no ×, evitando perder o que foi digitado.</p>
+        <p class="hint">Fecha janelas ao clicar fora delas.</p>
         <div class="seg">
           <button type="button" data-easyclose="0" class="${t.easyClose ? "" : "on"}">Desativado</button>
           <button type="button" data-easyclose="1" class="${t.easyClose ? "on" : ""}">Ativado</button>
@@ -302,6 +232,12 @@ export class SettingsView {
     this.container.querySelectorAll("[data-fontsize]").forEach((b) => b.addEventListener("click", () => set({ fontSize: b.dataset.fontsize })));
     this.container.querySelectorAll("[data-motion]").forEach((b) => b.addEventListener("click", () => set({ motion: b.dataset.motion })));
     this.container.querySelectorAll("[data-easyclose]").forEach((b) => b.addEventListener("click", () => set({ easyClose: b.dataset.easyclose === "1" })));
+  }
+
+  async loadAbout() {
+    const panel = this.container.querySelector(".settings-panel");
+    const { AboutView } = await import("./about.js");
+    new AboutView({ container: panel }).show();
   }
 
   // ---------------- Pasta de dados ----------------
@@ -325,10 +261,10 @@ export class SettingsView {
   renderDataDir() {
     const panel = this.container.querySelector(".settings-panel");
     const { info, pick, insp } = this.dd;
-    const mb = (n) => (n / 1048576).toFixed(1) + " MB";
+    const mb = (n) => (n / 1048576).toFixed(1).replace(".", ",") + " MB";
     const folders = info.folders.length
-      ? `<span class="ok">✓ ${info.folders.length} pastas de comprovantes</span>`
-      : `<span class="warn">⚠ nenhuma pasta de comprovantes (1_…, 5_producoes…) aqui</span>`;
+      ? `<span class="ok">${info.folders.length} ${info.folders.length === 1 ? "pasta" : "pastas"} de comprovantes</span>`
+      : `<span class="warn">nenhuma pasta de comprovantes aqui</span>`;
     let choice = "";
     if (pick && insp) {
       const hasDb = insp.has_db;
@@ -342,49 +278,49 @@ export class SettingsView {
           <div class="rb-label">Nova pasta</div>
           <div class="dd-path">${escapeHtml(pick)}</div>
           <div class="dd-meta">
-            ${hasDb ? '<span class="ok">✓ já contém um lattes.db</span>' : "<span>sem lattes.db</span>"}
+            ${hasDb ? '<span class="ok">já contém um lattes.db</span>' : "<span>sem lattes.db</span>"}
             ${insp.folders.length
-          ? `<span class="ok">✓ ${insp.folders.length} pastas de comprovantes: ${escapeHtml(insp.folders.slice(0, 4).join(", "))}${insp.folders.length > 4 ? "…" : ""}</span>`
+          ? `<span class="ok">${insp.folders.length} ${insp.folders.length === 1 ? "pasta" : "pastas"} de comprovantes: ${escapeHtml(insp.folders.slice(0, 4).join(", "))}${insp.folders.length > 4 ? "…" : ""}</span>`
           : '<span class="warn">sem pastas de comprovantes</span>'
         }
           </div>
           <div class="dd-choice">
-            ${opt("copy", "Copiar o banco atual para a nova pasta", `Leva todos os registros (${mb(info.db_size)}). Use quando você moveu as pastas de comprovantes para lá.`, !hasDb)}
-            ${opt("use", "Usar o banco que já está lá", "Abre os registros existentes nessa pasta.", hasDb)}
-            ${opt("empty", "Começar um banco vazio", "Útil para outro currículo. O banco atual continua intacto onde está.", !hasDb)}
+            ${opt("copy", "Copiar o banco atual para a nova pasta", `Copia os registros (${mb(info.db_size)}) para esta pasta.`, !hasDb)}
+            ${opt("use", "Usar o banco que já está lá", "Abre os registros existentes nesta pasta.", hasDb)}
+            ${opt("empty", "Começar um banco vazio", "Cria um banco vazio; o banco atual não é apagado.", !hasDb)}
           </div>
           <div class="dd-actions">
             <button type="button" class="btn btn-primary" data-dd="apply">Usar esta pasta e reiniciar</button>
             <button type="button" class="btn btn-secondary" data-dd="cancel">Cancelar</button>
           </div>
-          <p class="dd-note">Os arquivos não são movidos nem apagados — o app passa a ler e gravar nessa pasta. Os caminhos dos comprovantes são relativos à pasta de dados.</p>
+          <p class="dd-note">Os arquivos atuais não são movidos nem apagados. O app passa a usar esta pasta.</p>
         </div>`;
     }
     panel.innerHTML = `
       <div class="settings-head"><div>
         <h2>Pasta de dados</h2>
-        <p>Local onde ficam o banco <b>lattes.db</b> e as subpastas de comprovantes (1_dados_gerais, 5_producoes…).</p>
+        <p>Onde ficam o banco <b>lattes.db</b> e as pastas de comprovantes.</p>
       </div></div>
       <div class="dd-card">
         <div class="rb-label">Pasta atual ${info.from_config ? "(definida por você)" : "(detectada automaticamente)"}</div>
         <div class="dd-path">${escapeHtml(info.data_dir)}</div>
         <div class="dd-meta">
-          <span>lattes.db · ${mb(info.db_size)}</span>
+          <span>lattes.db (${mb(info.db_size)})</span>
           ${folders}
         </div>
         <div class="dd-actions">
-          <button type="button" class="btn btn-primary" data-dd="pick">📁 Escolher outra pasta…</button>
-          <button type="button" class="btn btn-secondary" data-dd="open">Abrir a pasta</button>
+          <button type="button" class="btn ${choice ? "btn-secondary" : "btn-primary"}" data-dd="pick">Escolher outra pasta</button>
+          <button type="button" class="btn btn-secondary" data-dd="open">Abrir pasta</button>
           ${info.from_config ? '<button type="button" class="btn btn-secondary" data-dd="reset">Voltar à detecção automática</button>' : ""}
         </div>
         ${choice}
       </div>
-      <div class="dd-card" style="margin-top:14px;">
+      <div class="dd-card" style="margin-top:16px;">
         <div class="rb-label">Nome dos comprovantes</div>
-        <label style="display:flex; gap:10px; align-items:flex-start; cursor:pointer;">
+        <label style="display:flex; gap:12px; align-items:flex-start; cursor:pointer;" title="Nos dois casos o arquivo recebe um número inicial (ex.: 003_).">
           <input type="checkbox" data-dd="manter-nome" ${this.dd.manterNome ? "checked" : ""} style="margin-top:3px;" />
           <span>Manter o nome original do arquivo ao anexar<br>
-          <small class="dd-note">Desmarcado, o app monta o nome com os dados do registro (título, evento, instituição…). Nos dois casos, o arquivo recebe um número no início (ex.: <code>003_</code>). Vale para os próximos anexos; os já guardados não mudam.</small></span>
+          <small class="dd-note">Desmarcado, o app nomeia o arquivo pelos dados do registro. Vale só para novos anexos.</small></span>
         </label>
       </div>
       <p class="dd-note">Configuração salva em <code>${escapeHtml(info.config_file)}</code>.</p>`;
@@ -499,91 +435,87 @@ export class SettingsView {
         ? `<div class="cc-form">
             <div class="rb-label">Editar categoria padrão (${escapeHtml(DEFAULT_CATEGORY_META[e.key]?.name || e.key)})</div>
             <div class="cc-grid">
-              <label class="rb-field">
+              <label class="rb-field" title="Exibido na barra lateral, em Listas de opções e nos gráficos">
                 <span>Nome no menu lateral *</span>
                 <input class="form-input" data-cc="group" value="${escapeHtml(e.group || "")}" placeholder="${escapeHtml(DEFAULT_CATEGORY_META[e.key]?.group || "")}"/>
-                <small class="cc-field-hint">Exibido na barra lateral, em Listas de opções e nos gráficos</small>
               </label>
-              <label class="rb-field">
-                <span>Título completo da página *</span>
+              <label class="rb-field" title="Exibido no cabeçalho da categoria e nos relatórios PDF">
+                <span>Título da página *</span>
                 <input class="form-input" data-cc="name" value="${escapeHtml(e.name || "")}" placeholder="${escapeHtml(DEFAULT_CATEGORY_META[e.key]?.name || "")}"/>
-                <small class="cc-field-hint">Exibido no cabeçalho da categoria e nos relatórios PDF</small>
               </label>
               <label class="rb-field cc-field-span">
-                <span>Descrição (subtítulo)</span>
+                <span>Descrição</span>
                 <input class="form-input" data-cc="subtitle" value="${escapeHtml(e.subtitle || "")}" placeholder="${escapeHtml(DEFAULT_CATEGORY_META[e.key]?.subtitle || "")}"/>
               </label>
             </div>
-            ${renderIconPickerHtml(e.icon || DEFAULT_CATEGORY_META[e.key]?.icon || "🗂️")}
+            ${renderIconPickerHtml(e.icon || DEFAULT_CATEGORY_META[e.key]?.icon || "folder")}
             <div class="dd-actions">
               <button type="button" class="btn btn-primary" data-cca="save">Salvar alterações</button>
-              ${hasCategoryOverride(e.key) ? `<button type="button" class="btn btn-secondary" data-cca="reset-builtin">↺ Restaurar padrão</button>` : ""}
+              ${hasCategoryOverride(e.key) ? `<button type="button" class="btn btn-secondary" data-cca="reset-builtin">Restaurar padrão</button>` : ""}
               <button type="button" class="btn btn-secondary" data-cca="cancel">Cancelar</button>
             </div>
-            <p class="dd-note">O vínculo interno com os registros e com as subpastas (${escapeHtml(CATEGORY_SCHEMAS[e.key]?.folder || "")}) é preservado automaticamente.</p>
+            <p class="dd-note">Registros e subpastas (${escapeHtml(CATEGORY_SCHEMAS[e.key]?.folder || "")}) continuam vinculados.</p>
           </div>`
         : `<div class="cc-form">
             <div class="rb-label">${e.key ? "Editar categoria" : "Nova categoria"}</div>
             <div class="cc-grid">
-              <label class="rb-field"><span>Nome *</span><input class="form-input" data-cc="name" value="${escapeHtml(e.name || "")}" placeholder="Ex.: Prêmios e Títulos"/></label>
-              <label class="rb-field"><span>Descrição (subtítulo)</span><input class="form-input" data-cc="subtitle" value="${escapeHtml(e.subtitle || "")}" placeholder="Ex.: Premiações, homenagens e distinções"/></label>
+              <label class="rb-field"><span>Nome *</span><input class="form-input" data-cc="name" value="${escapeHtml(e.name || "")}" placeholder="Ex.: Prêmios e títulos"/></label>
+              <label class="rb-field"><span>Descrição</span><input class="form-input" data-cc="subtitle" value="${escapeHtml(e.subtitle || "")}" placeholder="Ex.: Premiações, homenagens e distinções"/></label>
               <label class="rb-field"><span>Rótulo do campo principal</span><input class="form-input" data-cc="title_label" value="${escapeHtml(e.title_label || "")}" placeholder="Título"/></label>
               <label class="rb-field"><span>Rótulo do campo de detalhes</span><input class="form-input" data-cc="desc_label" value="${escapeHtml(e.desc_label || "")}" placeholder="Descrição / detalhes"/></label>
               <label class="rb-field"><span>Pasta dos comprovantes</span><input class="form-input mono" data-cc="folder" value="${escapeHtml(e.folder || "")}" placeholder="automática (ex.: 12_premios)"/></label>
               <label class="rb-field"><span>${e.key ? "Acrescentar subcategorias" : "Subcategorias"} <small class="muted">(uma por linha)</small></span><textarea class="form-textarea" data-cc="tipos" rows="3" placeholder="Prêmio&#10;Menção honrosa&#10;Homenagem">${escapeHtml((e.tipos || []).join("\n"))}</textarea></label>
             </div>
-            ${renderIconPickerHtml(e.icon || "🗂️")}
+            ${renderIconPickerHtml(e.icon || "folder")}
             <div class="dd-actions">
               <button type="button" class="btn btn-primary" data-cca="save">${e.key ? "Salvar alterações" : "Criar categoria"}</button>
               <button type="button" class="btn btn-secondary" data-cca="cancel">Cancelar</button>
             </div>
-            <p class="dd-note">A categoria aparece no menu lateral, nos Indicadores e no gerador de comprovantes. As subcategorias viram as opções de “Tipo”, cada uma com sua subpasta.</p>
+            <p class="dd-note">Cada subcategoria vira uma opção de Tipo com subpasta própria.</p>
           </div>`
       : "";
     panel.innerHTML = `
       <div class="settings-head"><div>
         <h2>Categorias</h2>
-        <p>Renomeie qualquer categoria, crie categorias próprias e organize a ordem de exibição no menu lateral arrastando ou usando as setas.</p>
+        <p>Crie, renomeie e reordene as categorias do menu.</p>
       </div>${edit
         ? ""
         : `<div class="cc-head-row">
-              <button type="button" class="btn btn-secondary btn-sm" data-cca="reset-order" ${isDefaultOrder ? "disabled" : ""} title="Restaurar ordem padrão das categorias">↺ Restaurar ordem padrão</button>
-              <button type="button" class="btn btn-primary btn-sm" data-cca="new">+ Nova categoria</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-cca="reset-order" ${isDefaultOrder ? "disabled" : ""} title="Restaurar ordem padrão das categorias">Restaurar ordem padrão</button>
+              <button type="button" class="btn btn-primary btn-sm" data-cca="new">Nova categoria</button>
             </div>`
       }</div>
       ${form}
-      <div class="rb-label" style="margin-top:14px">Ordem e categorias (${allCats.length})</div>
+      <div class="rb-label" style="margin-top:16px">Ordem e categorias (${allCats.length})</div>
       <div class="cc-list">
         ${allCats
         .map(([k, s], i) => {
           const custom = customByKey.get(k);
           const isCustom = Boolean(s.custom || custom);
           const isRenamed = !isCustom && hasCategoryOverride(k);
-          const icon = custom?.icon || s.icon || "🗂️";
+          const icon = custom?.icon || s.icon || "folder";
           const name = custom?.name || s.name || s.group || k;
-          const menuLabel = s.group && s.group !== name ? `Menu: ${s.group} · ` : "";
           const sub = custom?.subtitle || s.subtitle || "";
           const folder = custom?.folder || s.folder || "";
           const count = custom ? custom.count : (counts[k] ?? 0);
           const color = categoryColor(k, PALETTE);
-          return `<div class="cc-item" data-cckey="${escapeHtml(k)}" data-ccidx="${i}" style="--c:${color}">
+          return `<div class="cc-item" data-cckey="${escapeHtml(k)}" data-ccidx="${i}" title="${escapeHtml(folder ? `Pasta ${folder}` : "")}">
               <span class="cc-grip" title="Arraste para reordenar" aria-hidden="true">⠿</span>
-              <span class="cc-pos">${i + 1}</span>
-              <span class="cc-ic">${escapeHtml(icon)}</span>
+              <span class="cc-ic">${iconeCategoria(icon)}</span>
               <div class="cc-txt">
-                <div class="cc-name-line"><b>${escapeHtml(name)}</b><span class="cc-tag ${isCustom ? "custom" : ""}">${isCustom ? "Personalizada" : "Padrão"}</span>${isRenamed ? `<span class="cc-tag renamed">Renomeada</span>` : ""}</div>
-                <small>${escapeHtml(menuLabel)}${escapeHtml(sub)}${folder ? ` <span class="mono">${escapeHtml(folder)}</span>` : ""}</small>
+                <div class="cc-name-line"><b>${escapeHtml(name)}</b>${isCustom ? `<span class="cc-tag">Personalizada</span>` : ""}${isRenamed ? `<span class="cc-tag renamed">Renomeada</span>` : ""}</div>
+                <small>${escapeHtml(sub)}</small>
               </div>
-              <span class="cnt">${count} registro(s)</span>
+              <span class="cnt">${count} ${count === 1 ? "registro" : "registros"}</span>
               <div class="opt-actions">
-                <button class="icon-btn" title="Subir" data-ccmove="${i}" data-dir="-1" ${i ? "" : "disabled"}>↑</button>
-                <button class="icon-btn" title="Descer" data-ccmove="${i}" data-dir="1" ${i < allCats.length - 1 ? "" : "disabled"}>↓</button>
-                <button class="icon-btn" title="Subcategorias" data-ccopt="${escapeHtml(k)}">☰</button>
-                <button class="icon-btn save" title="Editar nome, descrição e ícone" data-ccedit="${escapeHtml(k)}">✏️</button>
+                <button class="icon-btn" title="Subir" aria-label="Subir" data-ccmove="${i}" data-dir="-1" ${i ? "" : "disabled"}><span style="display:inline-flex;transform:rotate(180deg)">${icone("down", 16)}</span></button>
+                <button class="icon-btn" title="Descer" aria-label="Descer" data-ccmove="${i}" data-dir="1" ${i < allCats.length - 1 ? "" : "disabled"}>${icone("down", 16)}</button>
+                <button class="icon-btn" title="Subcategorias" data-ccopt="${escapeHtml(k)}">${icone("more", 16)}</button>
+                <button class="icon-btn save" title="Editar nome, descrição e ícone" data-ccedit="${escapeHtml(k)}">${icone("edit", 16)}</button>
                 ${isCustom
-              ? `<button class="icon-btn del" title="Excluir" data-ccdel="${escapeHtml(k)}">🗑️</button>`
+              ? `<button class="icon-btn del" title="Excluir" data-ccdel="${escapeHtml(k)}">${icone("trash", 16)}</button>`
               : isRenamed
-                ? `<button class="icon-btn" title="Restaurar padrão" data-ccreset="${escapeHtml(k)}">↺</button>`
+                ? `<button class="icon-btn" title="Restaurar padrão" data-ccreset="${escapeHtml(k)}">${icone("refresh", 16)}</button>`
                 : ""
             }
               </div>
@@ -594,7 +526,7 @@ export class SettingsView {
 
     const $ = (s) => panel.querySelector(s);
     $('[data-cca="new"]')?.addEventListener("click", () => {
-      this.cc.edit = { icon: "🏆", tipos: [] };
+      this.cc.edit = { icon: "trophy", tipos: [] };
       this.renderCategories();
       panel.querySelector('[data-cc="name"]')?.focus();
     });
@@ -667,7 +599,7 @@ export class SettingsView {
             group: s.group || s.name || "",
             name: s.name || "",
             subtitle: s.subtitle || "",
-            icon: s.icon || "🗂️",
+            icon: s.icon || "folder",
           };
         }
         this.renderCategories();
@@ -708,8 +640,8 @@ export class SettingsView {
         const c = customByKey.get(b.dataset.ccdel);
         if (!c) return;
         const msg = c.count
-          ? `Excluir a categoria “${c.name}” e seus ${c.count} registro(s)?\n\nOs arquivos dos comprovantes continuam na pasta ${c.folder}.`
-          : `Excluir a categoria “${c.name}”?`;
+          ? `Excluir a categoria "${c.name}" e ${c.count === 1 ? "seu registro" : `seus ${c.count} registros`}?\n\nOs arquivos dos comprovantes continuam na pasta ${c.folder}.`
+          : `Excluir a categoria "${c.name}"?`;
         if (!window.confirm(msg)) return;
         try {
           await api.deleteCustomCategory(c.key, true);
@@ -852,7 +784,7 @@ export class SettingsView {
         group: schema.group || schema.name || "",
         name: schema.name || "",
         subtitle: schema.subtitle || "",
-        icon: schema.icon || "🗂️",
+        icon: schema.icon || "folder",
       };
     }
     const d = this._optDraft;
@@ -862,34 +794,32 @@ export class SettingsView {
             <div class="rb-label">Nome e ícone da categoria${isBuiltin ? " padrão" : ""}</div>
             <div class="cc-grid">
               ${isBuiltin
-                ? `<label class="rb-field">
+                ? `<label class="rb-field" title="Exibido na barra lateral, em Listas de opções e nos gráficos">
                     <span>Nome no menu lateral *</span>
                     <input class="form-input" data-opt-cat="group" value="${escapeHtml(d.group)}" placeholder="${escapeHtml(DEFAULT_CATEGORY_META[key]?.group || "")}"/>
-                    <small class="cc-field-hint">Exibido na barra lateral, em Listas de opções e nos gráficos</small>
                   </label>
-                  <label class="rb-field">
-                    <span>Título completo da página *</span>
+                  <label class="rb-field" title="Exibido no cabeçalho da categoria e nos relatórios PDF">
+                    <span>Título da página *</span>
                     <input class="form-input" data-opt-cat="name" value="${escapeHtml(d.name)}" placeholder="${escapeHtml(DEFAULT_CATEGORY_META[key]?.name || "")}"/>
-                    <small class="cc-field-hint">Exibido no cabeçalho da categoria e nos relatórios PDF</small>
                   </label>
                   <label class="rb-field cc-field-span">
-                    <span>Descrição (subtítulo)</span>
+                    <span>Descrição</span>
                     <input class="form-input" data-opt-cat="subtitle" value="${escapeHtml(d.subtitle)}" placeholder="${escapeHtml(DEFAULT_CATEGORY_META[key]?.subtitle || "")}"/>
                   </label>`
                 : `<label class="rb-field">
                     <span>Nome da categoria *</span>
-                    <input class="form-input" data-opt-cat="name" value="${escapeHtml(d.name)}" placeholder="Ex.: Prêmios e Títulos"/>
+                    <input class="form-input" data-opt-cat="name" value="${escapeHtml(d.name)}" placeholder="Ex.: Prêmios e títulos"/>
                   </label>
                   <label class="rb-field">
-                    <span>Descrição (subtítulo)</span>
+                    <span>Descrição</span>
                     <input class="form-input" data-opt-cat="subtitle" value="${escapeHtml(d.subtitle)}" placeholder="Ex.: Premiações e homenagens"/>
                   </label>`
               }
             </div>
-            ${renderIconPickerHtml(d.icon || "🗂️")}
+            ${renderIconPickerHtml(d.icon || "folder")}
             <div class="dd-actions">
               <button type="button" class="btn btn-primary" id="btn-opt-cat-save">Salvar nome e ícone</button>
-              ${isRenamed ? `<button type="button" class="btn btn-secondary" id="btn-opt-cat-reset-inline">↺ Restaurar padrão</button>` : ""}
+              ${isRenamed ? `<button type="button" class="btn btn-secondary" id="btn-opt-cat-reset-inline">Restaurar padrão</button>` : ""}
               <button type="button" class="btn btn-secondary" id="btn-opt-cat-cancel">Cancelar</button>
             </div>
           </div>`
@@ -898,19 +828,19 @@ export class SettingsView {
     return `
       <div class="settings-head">
         <div class="opt-cat-title-row">
-          <span class="opt-cat-icon">${escapeHtml(schema.icon || "🗂️")}</span>
+          <span class="opt-cat-icon">${iconeCategoria(schema.icon)}</span>
           <div>
             <div class="opt-cat-heading">
               <h2>${escapeHtml(schema.name)}</h2>
               ${schema.group && schema.group !== schema.name ? `<span class="cc-tag">${escapeHtml(schema.group)}</span>` : ""}
               ${isRenamed ? `<span class="cc-tag renamed">Renomeada</span>` : ""}
             </div>
-            <p>Opções do campo <b>Tipo</b> exibidas no formulário. Cada opção define a subpasta onde o comprovante é salvo.</p>
+            <p>Opções de <b>Tipo</b> e a subpasta de destino de cada uma.</p>
           </div>
         </div>
         <div class="cc-head-row">
-          ${isRenamed ? `<button type="button" class="btn btn-secondary btn-sm" id="btn-opt-cat-reset" title="Restaurar nome, descrição e ícone padrão">↺ Restaurar padrão</button>` : ""}
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-opt-cat-edit">${this.optRenameOpen ? "Fechar edição" : "✏️ Renomear categoria"}</button>
+          ${isRenamed ? `<button type="button" class="btn btn-secondary btn-sm" id="btn-opt-cat-reset" title="Restaurar nome, descrição e ícone padrão">Restaurar padrão</button>` : ""}
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-opt-cat-edit">${this.optRenameOpen ? "Fechar edição" : "Renomear categoria"}</button>
         </div>
       </div>
       ${renameCard}
@@ -922,16 +852,16 @@ export class SettingsView {
             <input class="form-input" data-k="description" value="${escapeHtml(m.description)}" />
             <input class="form-input mono" data-k="folder" value="${escapeHtml(m.folder)}" />
             <div class="opt-actions">
-              <button class="icon-btn save" title="Salvar alterações" data-act="save">💾</button>
-              <button class="icon-btn del" title="Excluir opção" data-act="del">🗑️</button>
+              <button class="icon-btn save" title="Salvar alterações" data-act="save">${icone("save", 16)}</button>
+              <button class="icon-btn del" title="Excluir opção" data-act="del">${icone("trash", 16)}</button>
             </div>
           </div>`
         )
-        .join("") || '<div class="muted" style="padding:14px">Nenhuma opção cadastrada.</div>'}
+        .join("") || '<div class="muted" style="padding:16px">Nenhuma opção cadastrada. Adicione uma abaixo.</div>'}
         <div class="opt-row opt-new">
           <input class="form-input" id="new-opt-desc" placeholder="Nova opção, ex: Artigos internacionais" />
           <input class="form-input mono" id="new-opt-folder" placeholder="${escapeHtml(this.suggestRoot(schema))}nova_pasta\\" />
-          <div class="opt-actions"><button class="btn btn-primary btn-sm" id="btn-add-opt">+ Adicionar</button></div>
+          <div class="opt-actions"><button class="btn ${this.optRenameOpen ? "btn-secondary" : "btn-primary"} btn-sm" id="btn-add-opt">Adicionar</button></div>
         </div>
       </div>`;
   }
@@ -963,7 +893,7 @@ export class SettingsView {
             group: schema.group || schema.name || "",
             name: schema.name || "",
             subtitle: schema.subtitle || "",
-            icon: schema.icon || "🗂️",
+            icon: schema.icon || "folder",
           }
         : null;
       this.render();
@@ -1013,7 +943,7 @@ export class SettingsView {
             const saved = await api.saveCustomCategory({
               key,
               name: cleanName,
-              icon: d.icon || existing.icon || schema.icon || "🗂️",
+              icon: d.icon || existing.icon || schema.icon || "folder",
               subtitle: d.subtitle || null,
               folder: existing.folder || schema.folder || "",
               title_label: existing.title_label || null,
@@ -1095,7 +1025,7 @@ export class SettingsView {
       </div>
       <div class="opt-new-inline">
         <input class="form-input" id="new-qualis" placeholder="Novo estrato, ex: A5" style="max-width:220px" />
-        <button class="btn btn-primary btn-sm" id="btn-add-qualis">+ Adicionar</button>
+        <button class="btn btn-primary btn-sm" id="btn-add-qualis">Adicionar</button>
         <button class="btn btn-secondary btn-sm" id="btn-reset-qualis">Restaurar padrão</button>
       </div>`;
   }
@@ -1146,26 +1076,6 @@ export class SettingsView {
     const cfg = this._scholarConfig || {};
     const rep = this._scholarSyncReport;
 
-    const renderMiniSparkline = (graph) => {
-      if (!graph || graph.length < 2) return "";
-      const values = graph.map((g) => g.citations);
-      const max = Math.max(...values, 1);
-      const min = Math.min(...values, 0);
-      const w = 110;
-      const h = 24;
-      const pad = 2;
-      const pts = values.map((v, i) => {
-        const x = (i / (values.length - 1)) * (w - 2 * pad) + pad;
-        const y = h - ((v - min) / (max - min || 1)) * (h - 2 * pad) - pad;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      });
-      return `
-        <svg class="scholar-sparkline" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="overflow:visible; display:block; margin:6px auto 0 auto;">
-          <polyline points="${pts.join(" ")}" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      `;
-    };
-
     const renderScholarCitationChart = (graph, authorName) => {
       if (!graph || !graph.length) return "";
       const max = Math.max(...graph.map((g) => g.citations), 1);
@@ -1176,21 +1086,21 @@ export class SettingsView {
       const svgWidth = Math.max(graph.length * (barWidth + gap) + 40, 520);
 
       return `
-        <div class="scholar-card" style="margin-top:20px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:8px;">
+        <div class="scholar-card" style="margin-top:16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:8px;">
             <div>
-              <h3 style="font-size:15px; font-weight:600; margin:0; display:flex; align-items:center; gap:8px;">
-                <span>📈 Citações por Ano (Google Scholar)</span>
+              <h3 style="font-size:var(--t-l); font-weight:600; margin:0; display:flex; align-items:center; gap:8px;">
+                <span>Citações por ano</span>
               </h3>
-              <p style="font-size:12.5px; color:var(--text-muted); margin:4px 0 0 0;">
-                ${authorName ? `Perfil de <b>${escapeHtml(authorName)}</b> · ` : ""}Histórico anual de citações extraído via SerpApi
+              <p style="font-size:var(--t-s); color:var(--text-muted); margin:4px 0 0 0;">
+                ${authorName ? `${escapeHtml(authorName)}, ` : ""}histórico anual via SerpApi
               </p>
             </div>
-            <span class="badge" style="font-size:12px; font-weight:600; background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid rgba(56,189,248,0.3); padding:4px 10px; border-radius:12px;">
-              ${Number(total).toLocaleString("pt-BR")} citações registradas
+            <span class="badge" style="font-size:var(--t-s); font-weight:600; background:var(--surface-2); color:var(--text-primary); border:1px solid var(--border-color); padding:4px 12px; border-radius:var(--radius-lg);">
+              ${Number(total).toLocaleString("pt-BR")} ${total === 1 ? "citação" : "citações"}
             </span>
           </div>
-          <div style="width:100%; overflow-x:auto; padding-bottom:6px;">
+          <div style="width:100%; overflow-x:auto; padding-bottom:8px;">
             <svg width="100%" height="${chartHeight + 40}" viewBox="0 0 ${svgWidth} ${chartHeight + 40}" style="overflow:visible; min-width:${svgWidth}px;">
               <line x1="20" y1="${chartHeight}" x2="${svgWidth - 20}" y2="${chartHeight}" stroke="var(--border-color)" stroke-width="1" />
               <line x1="20" y1="${chartHeight / 2}" x2="${svgWidth - 20}" y2="${chartHeight / 2}" stroke="var(--border-color)" stroke-width="1" stroke-dasharray="3,3" opacity="0.4" />
@@ -1201,20 +1111,13 @@ export class SettingsView {
                 const y = chartHeight - h;
                 return `
                   <g class="scholar-bar-group" tabindex="0">
-                    <title>${g.year}: ${g.citations} citações</title>
+                    <title>${g.year}: ${g.citations} ${g.citations === 1 ? "citação" : "citações"}</title>
                     <text x="${x + barWidth / 2}" y="${y - 6}" font-size="10.5" font-weight="600" fill="var(--text-muted)" text-anchor="middle">${g.citations}</text>
-                    <rect x="${x}" y="${y}" width="${barWidth}" height="${h}" rx="4" fill="url(#scholar-grad)" />
+                    <rect x="${x}" y="${y}" width="${barWidth}" height="${h}" rx="4" fill="var(--primary, #0284c7)" />
                     <text x="${x + barWidth / 2}" y="${chartHeight + 18}" font-size="11" font-weight="500" fill="var(--text-muted)" text-anchor="middle">${g.year}</text>
                   </g>
                 `;
               }).join("")}
-
-              <defs>
-                <linearGradient id="scholar-grad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#38bdf8" />
-                  <stop offset="100%" stop-color="#0284c7" />
-                </linearGradient>
-              </defs>
             </svg>
           </div>
         </div>
@@ -1223,70 +1126,57 @@ export class SettingsView {
 
     return `
       <div class="settings-head"><div>
-        <h2>Google Scholar & Métricas de Citação</h2>
-        <p>Conecte seu ID do Google Scholar e sua chave SerpApi para extrair automaticamente o número de citações, índice H e i10 dos seus artigos publicados.</p>
+        <h2>Google Scholar e citações</h2>
+        <p>Sincronize citações, índice H e i10 pela SerpApi.</p>
       </div></div>
 
-      <div class="scholar-metrics-row">
-        <div class="scholar-metric-card">
-          <div class="scholar-metric-val">${cfg.total_citations != null ? Number(cfg.total_citations).toLocaleString("pt-BR") : "—"}</div>
-          ${renderMiniSparkline(cfg.graph)}
-          <div class="scholar-metric-lbl">Total de Citações</div>
-        </div>
-        <div class="scholar-metric-card">
-          <div class="scholar-metric-val">${cfg.h_index != null ? cfg.h_index : "—"}</div>
-          <div class="scholar-metric-lbl">Índice H</div>
-        </div>
-        <div class="scholar-metric-card">
-          <div class="scholar-metric-val">${cfg.i10_index != null ? cfg.i10_index : "—"}</div>
-          <div class="scholar-metric-lbl">Índice i10</div>
-        </div>
-        <div class="scholar-metric-card">
-          <div class="scholar-metric-val" style="font-size:13.5px; font-weight:600; line-height:2.2;">${cfg.last_sync || "Nunca"}</div>
-          <div class="scholar-metric-lbl">Última Sincronização</div>
-        </div>
-      </div>
+      ${cfg.last_sync ? `<dl class="numeros">
+        ${[["Citações", cfg.total_citations], ["Índice h", cfg.h_index], ["Índice i10", cfg.i10_index]]
+          .filter(([, v]) => v != null)
+          .map(([t, v]) => `<div><dt>${t}</dt><dd>${Number(v).toLocaleString("pt-BR")}</dd></div>`).join("")}
+        <div><dt>Última sincronização</dt><dd>${escapeHtml(cfg.last_sync)}</dd></div>
+      </dl>` : ""}
 
       ${renderScholarCitationChart(cfg.graph, cfg.author_name)}
 
-      <div class="scholar-card" style="margin-top:20px;">
-        <h3 style="margin-bottom:14px; font-size:15px; font-weight:600; display:flex; align-items:center; gap:8px;">
-          <span>🔑 Credenciais de Acesso</span>
-          ${cfg.author_name ? `<span class="badge" style="font-size:11px; font-weight:normal; background:var(--surface-2); color:var(--text-muted);">Autor identificado: <b>${escapeHtml(cfg.author_name)}</b></span>` : ""}
+      <div class="scholar-card" style="margin-top:16px;">
+        <h3 style="margin-bottom:16px; font-size:var(--t-l); font-weight:600; display:flex; align-items:center; gap:8px;">
+          <span>${cfg.author_name ? "Credenciais" : "Conectar"}</span>
+          ${cfg.author_name ? `<span class="badge" style="font-size:var(--t-s); font-weight:normal; background:var(--surface-2); color:var(--text-muted);">Autor: <b>${escapeHtml(cfg.author_name)}</b></span>` : ""}
         </h3>
         
         <div style="margin-bottom:16px;">
-          <label style="display:block; font-size:13px; font-weight:600; margin-bottom:6px;">ID do Google Scholar ou Link do Perfil</label>
+          <label style="display:block; font-size:var(--t-m); font-weight:600; margin-bottom:8px;">ID ou link do perfil no Google Scholar</label>
           <input type="text" id="scholar-author-id" class="form-input" style="width:100%;" placeholder="Ex: J_1kLk8AAAAJ ou https://scholar.google.com/citations?user=J_1kLk8AAAAJ" value="${escapeHtml(cfg.author_id || "")}" />
-          <div class="scholar-help-text">Você pode colar a URL inteira do seu perfil do Google Scholar ou apenas o código no parâmetro <code>user=...</code>.</div>
+          <div class="scholar-help-text">Cole a URL do perfil ou apenas o código de <code>user=</code>.</div>
         </div>
 
-        <div style="margin-bottom:20px;">
-          <label style="display:block; font-size:13px; font-weight:600; margin-bottom:6px;">Chave SerpApi (SERPAPI_KEY)</label>
+        <div style="margin-bottom:16px;">
+          <label style="display:block; font-size:var(--t-m); font-weight:600; margin-bottom:8px;">Chave da SerpApi</label>
           <div style="display:flex; gap:8px;">
-            <input type="password" id="scholar-api-key" class="form-input" style="flex:1;" placeholder="Cole sua chave da SerpApi aqui..." value="${escapeHtml(cfg.serpapi_key || "")}" />
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-scholar-key" title="Mostrar/ocultar chave" style="padding:0 12px;">👁️</button>
+            <input type="password" id="scholar-api-key" class="form-input" style="flex:1;" placeholder="Cole sua chave da SerpApi" value="${escapeHtml(cfg.serpapi_key || "")}" />
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-scholar-key" title="Mostrar ou ocultar chave" aria-label="Mostrar ou ocultar chave" style="padding:0 12px;">${icone("eye", 16)}</button>
           </div>
           <div class="scholar-help-text">
-            A SerpApi consulta o Google Scholar em tempo real sem bloqueios. O plano gratuito oferece <b>100 buscas/mês</b>. Crie sua conta em <a href="#" id="link-open-serpapi" style="color:var(--primary); text-decoration:underline;">serpapi.com</a>.
+            O plano gratuito oferece 100 buscas por mês em <a href="#" id="link-open-serpapi" style="color:var(--link); text-decoration:underline;">serpapi.com</a>.
           </div>
         </div>
 
         <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary" id="btn-save-scholar">💾 Salvar Credenciais</button>
+          <button type="button" class="btn btn-primary" id="btn-save-scholar">Salvar credenciais</button>
           <button type="button" class="btn btn-accent" id="btn-sync-scholar" ${this._scholarSyncing ? "disabled" : ""}>
-            ${this._scholarSyncing ? `<span class="spinner" style="width:14px; height:14px; display:inline-block; vertical-align:middle; margin-right:6px;"></span> Sincronizando...` : `⚡ Sincronizar Citações Agora`}
+            ${this._scholarSyncing ? `<span class="spinner" style="width:14px; height:14px; display:inline-block; vertical-align:middle; margin-right:8px;"></span> Sincronizando...` : `Sincronizar citações`}
           </button>
         </div>
       </div>
 
       ${rep ? `
-        <div class="scholar-card" style="margin-top:20px;">
-          <h3 style="margin-bottom:8px; font-size:15px; font-weight:600; color:var(--success);">
-            ✓ Sincronização Concluída: ${escapeHtml(rep.author_name || "Autor")}
+        <div class="scholar-card" style="margin-top:16px;">
+          <h3 style="margin-bottom:8px; font-size:var(--t-l); font-weight:600; color:var(--success);">
+            Sincronização concluída: ${escapeHtml(rep.author_name || "Autor")}
           </h3>
-          <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">
-            Foram encontrados <b>${rep.scholar_articles_found}</b> artigos no Google Scholar e <b>${rep.matched_count}</b> produções foram atualizadas no seu banco de dados local.
+          <p style="font-size:var(--t-m); color:var(--text-muted); margin-bottom:16px;">
+            <b>${rep.scholar_articles_found}</b> ${rep.scholar_articles_found === 1 ? "artigo encontrado" : "artigos encontrados"} no Scholar, <b>${rep.matched_count}</b> ${rep.matched_count === 1 ? "atualizado" : "atualizados"} localmente.
           </p>
           ${rep.updated_items && rep.updated_items.length > 0 ? `
             <div class="scholar-table-wrap">
@@ -1294,27 +1184,27 @@ export class SettingsView {
                 <thead>
                   <tr>
                     <th>Ano</th>
-                    <th>Título no Lattes Manager</th>
+                    <th>Título</th>
                     <th style="text-align:center;">Citações</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${rep.updated_items.map(it => `
                     <tr>
-                      <td style="color:var(--text-muted);">${it.ano || "—"}</td>
+                      <td style="color:var(--text-muted);">${it.ano || ""}</td>
                       <td style="font-weight:500;">
                         ${escapeHtml(it.titulo)}
-                        ${it.scholar_title && it.scholar_title.toLowerCase() !== it.titulo.toLowerCase() ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Scholar: ${escapeHtml(it.scholar_title)}</div>` : ""}
+                        ${it.scholar_title && it.scholar_title.toLowerCase() !== it.titulo.toLowerCase() ? `<div style="font-size:var(--t-s); color:var(--text-muted); margin-top:2px;">Scholar: ${escapeHtml(it.scholar_title)}</div>` : ""}
                       </td>
                       <td style="text-align:center; white-space:nowrap;">
-                        <span class="badge-citations">💬 ${it.citations_after}</span>
+                        <span class="badge-citations">${it.citations_after}</span>
                       </td>
                     </tr>
                   `).join("")}
                 </tbody>
               </table>
             </div>
-          ` : `<p style="font-size:13px; color:var(--text-muted);">Nenhum artigo novo precisou de atualização.</p>`}
+          ` : `<p style="font-size:var(--t-m); color:var(--text-muted);">Nenhum artigo precisou ser atualizado.</p>`}
         </div>
       ` : ""}
     `;
@@ -1346,7 +1236,7 @@ export class SettingsView {
         try {
           saveBtn.disabled = true;
           await api.saveScholarConfig(authorId, apiKey);
-          showToast("Credenciais do Google Scholar salvas com sucesso!", "success");
+          showToast("Credenciais salvas.", "success");
           await this.loadScholarConfig();
         } catch (e) {
           showToast(`Erro ao salvar: ${e}`, "error");
@@ -1378,7 +1268,7 @@ export class SettingsView {
           showToast("Consultando Google Scholar via SerpApi...", "info", 4000);
           const report = await api.syncScholarCitations(authorId, apiKey);
           this._scholarSyncReport = report;
-          showToast(`Sincronização concluída! ${report.matched_count} artigos atualizados.`, "success", 4000);
+          showToast(`Sincronização concluída. ${report.matched_count} ${report.matched_count === 1 ? "artigo atualizado" : "artigos atualizados"}.`, "success", 4000);
           await this.loadScholarConfig();
           this.onChanged && this.onChanged();
         } catch (e) {

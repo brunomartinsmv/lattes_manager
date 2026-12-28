@@ -54,9 +54,9 @@ The user interface lives in `ui/` (HTML, CSS and JavaScript, no bundler). The ba
 
 ## Releasing
 
-1. Record the changes under `## Não publicado` (unreleased) in [CHANGELOG.md](CHANGELOG.md) and commit.
+1. Record the changes under `## [Não publicado]` (unreleased) in [CHANGELOG.md](CHANGELOG.md), following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and commit.
 2. Run `.\update_app v1.3.0` in the project folder (Windows). The [scripts/release.ps1](scripts/release.ps1) script checks the repository, updates the version in `tauri.conf.json`, `Cargo.toml`, `Cargo.lock` and the changelog, runs the tests, commits, tags and pushes. Options: `-DryRun`, `-SkipTests` and `-Force` (recreates a tag that has not been released yet).
-3. The "Instaladores" workflow builds the installers for all three systems into a draft Release; the Windows installer is sent to SignPath for signing.
+3. The "Instaladores" workflow builds the installers for all three systems into a draft Release, with the notes taken from the changelog; the Windows installer is sent to SignPath for signing.
 
 ## Code signing policy
 

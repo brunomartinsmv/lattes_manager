@@ -5,14 +5,14 @@
 import { api } from "../api.js";
 import { easyClose } from "../theme.js";
 import { CATEGORY_SCHEMAS, escapeHtml, getCategoryMappings, showToast } from "../utils.js";
-import { PALETTE } from "./charts.js";
+import { PALETTE } from "../paleta.js";
 import { ocrImage, scannedPdfText } from "./docAnalyzer.js";
 
 const IMG = /\.(png|jpe?g)$/i;
 const MAIN_FIELDS = ["titulo", "instituicao", "disciplina", "descricao", "aluno"];
 const EXTRA_FIELDS = ["journal", "identifier", "qualis", "horas", "aluno", "disciplina", "curso", "descricao"];
 
-const mb = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(2)} GB` : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const mb = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(2).replace(".", ",")} GB` : b >= 1048576 ? `${(b / 1048576).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 const stem = (name) =>
   name
     .replace(/\.[^.]+$/, "")
@@ -101,7 +101,7 @@ export class BatchImport {
 
   shell(sub, body, foot, wide = false) {
     this.overlay.innerHTML = `<div class="modal-dialog bi-dialog ${wide ? "wide" : ""}">
-        <header class="da-head"><div><span class="rb-kicker">Importação em lote</span><h2>Importar vários comprovantes</h2><p>${sub}</p></div>
+        <header class="da-head"><div><h2>Importar vários comprovantes</h2><p>${sub}</p></div>
           ${this.phase === "setup" || this.phase === "review" || this.phase === "done" ? '<button type="button" class="btn-close-modal" data-x>&times;</button>' : ""}</header>
         <div class="bi-body">${body}</div>
         <footer class="modal-footer bi-foot">${foot}</footer>
@@ -115,53 +115,57 @@ export class BatchImport {
     const cats = Object.entries(CATEGORY_SCHEMAS).filter(([, s]) => !s.legacy);
     const tipos = this.mode !== "auto" ? this.tiposOf(this.mode) : [];
     const nPdf = this.files.filter((f) => /\.pdf$/i.test(f.path)).length;
+    const nImg = this.files.length - nPdf;
+    const nFiles = this.files.length;
     this.shell(
-      "Escolha uma pasta ou vários arquivos (PDF ou imagem). O app identifica cada documento, preenche os campos e você revisa antes de salvar.",
+      "Escolha uma pasta ou arquivos (PDF ou imagem) para classificar e revisar antes de salvar.",
       `<div class="bi-src">
-          <button type="button" class="bi-pick" data-a="folder"><span>📁</span><b>Escolher pasta</b><small>todos os PDFs e imagens da pasta</small></button>
-          <button type="button" class="bi-pick" data-a="files"><span>📄</span><b>Escolher arquivos</b><small>selecione vários com Ctrl ou Shift</small></button>
+          <button type="button" class="bi-pick" data-a="folder"><b>Escolher pasta</b><small>todos os PDFs e imagens da pasta</small></button>
+          <button type="button" class="bi-pick" data-a="files"><b>Escolher arquivos</b><small>selecione vários com Ctrl ou Shift</small></button>
         </div>
         ${
-          this.files.length
-            ? `<div class="bi-sel"><div><b>${this.files.length} arquivo(s)</b>${total ? ` · ${mb(total)}` : ""} · ${nPdf} PDF, ${this.files.length - nPdf} imagem(ns)
+          nFiles
+            ? `<div class="bi-sel"><div><b>${nFiles} ${nFiles === 1 ? "arquivo" : "arquivos"}</b>${total ? `, ${mb(total)}` : ""} (${nPdf} PDF, ${nImg} ${nImg === 1 ? "imagem" : "imagens"})
                 ${this.folder ? `<small>${escapeHtml(this.folder)}</small>` : ""}</div>
                 ${this.folder ? `<label class="bi-chk"><input type="checkbox" data-o="recursive" ${this.recursive ? "checked" : ""}/> incluir subpastas</label>` : ""}
                 <button type="button" class="btn-icon-subtle" data-a="clear">Limpar</button></div>
-               <ul class="bi-names">${this.files.slice(0, 8).map((f) => `<li>${escapeHtml(f.name)}</li>`).join("")}${this.files.length > 8 ? `<li class="muted">… e mais ${this.files.length - 8}</li>` : ""}</ul>`
+               <ul class="bi-names">${this.files.slice(0, 8).map((f) => `<li>${escapeHtml(f.name)}</li>`).join("")}${nFiles > 8 ? `<li class="muted">… e mais ${nFiles - 8}</li>` : ""}</ul>`
             : this.folder
-              ? `<div class="tl-empty">Nenhum PDF ou imagem em <b>${escapeHtml(this.folder)}</b>${this.recursive ? "" : " (experimente incluir as subpastas)"}.
+              ? `<div class="tl-empty">Nenhum PDF ou imagem em <b>${escapeHtml(this.folder)}</b>${this.recursive ? "" : ". Marque incluir subpastas para procurar dentro delas"}.
                  <br><label class="bi-chk"><input type="checkbox" data-o="recursive" ${this.recursive ? "checked" : ""}/> incluir subpastas</label></div>`
               : ""
         }
         <div class="bi-opts">
           <label class="rb-field"><span>Cadastrar em</span>
             <select class="form-select" data-o="mode">
-              <option value="auto" ${this.mode === "auto" ? "selected" : ""}>✨ Automático — o app identifica a categoria de cada arquivo</option>
+              <option value="auto" ${this.mode === "auto" ? "selected" : ""}>Automático (detectar por arquivo)</option>
               ${cats.map(([k, s]) => `<option value="${k}" ${this.mode === k ? "selected" : ""}>${escapeHtml(s.group)}</option>`).join("")}
             </select></label>
           ${
             this.mode !== "auto"
               ? `<label class="rb-field"><span>Tipo</span><select class="form-select" data-o="tipoFixo">
-                  <option value="">✨ Automático (sugerido para cada arquivo)</option>
+                  <option value="">Automático (sugerido para cada arquivo)</option>
                   ${tipos.map((m) => `<option value="${escapeHtml(m.description)}" ${m.description === this.tipoFixo ? "selected" : ""}>${escapeHtml(m.description)}</option>`).join("")}</select></label>`
               : `<label class="rb-field"><span>Tipo</span><select class="form-select" data-o="tipoFixo" disabled>
-                  <option value="">✨ Automático (selecione uma categoria acima para fixar um tipo)</option>
+                  <option value="">Automático</option>
                 </select></label>`
           }
           <div class="rb-field">
             <span>Processamento simultâneo</span>
-            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:4px;">
-              ${[5, 8, 10, 15].map((n) => `
-                <button type="button" class="btn btn-sm ${(this.concurrency || 8) === n ? "btn-primary" : "btn-secondary"}" data-conc="${n}" style="font-size:11.5px; padding:4px 12px; border-radius:14px; min-width:42px;" title="Processar até ${n} documentos ao mesmo tempo">${n}x</button>
-              `).join("")}
-              <small class="muted" style="margin-left:6px;">até ${this.concurrency || 8} documentos analisados em paralelo</small>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:4px;">
+              <div class="seg" role="group" aria-label="Processamento simultâneo">
+                ${[5, 8, 10, 15].map((n) => `
+                  <button type="button" class="${(this.concurrency || 8) === n ? "on" : ""}" data-conc="${n}" title="Processar até ${n} documentos por vez">${n}x</button>
+                `).join("")}
+              </div>
+              <small class="muted">até ${this.concurrency || 8} por vez</small>
             </div>
           </div>
-          <label class="bi-chk"><input type="checkbox" data-o="online" ${this.online ? "checked" : ""}/> <span><b>Consultar a Crossref</b> para artigos com DOI (título, periódico, ano e Qualis) — requer internet</span></label>
-          <label class="bi-chk"><input type="checkbox" data-o="ocr" ${this.ocr ? "checked" : ""}/> <span><b>Ler imagens e PDFs digitalizados (OCR)</b> — mais preciso, porém mais lento</span></label>
+          <label class="bi-chk"><input type="checkbox" data-o="online" ${this.online ? "checked" : ""}/> <span>Consultar a Crossref para artigos com DOI (requer internet)</span></label>
+          <label class="bi-chk"><input type="checkbox" data-o="ocr" ${this.ocr ? "checked" : ""}/> <span>Ler imagens e PDFs digitalizados com OCR (mais lento)</span></label>
         </div>`,
       `<button type="button" class="btn btn-secondary" data-x>Cancelar</button><span style="flex:1"></span>
-       <button type="button" class="btn btn-primary" data-a="go" ${this.files.length ? "" : "disabled"}>Analisar ${this.files.length || ""} arquivo(s) →</button>`
+       <button type="button" class="btn btn-primary" data-a="go" ${nFiles ? "" : "disabled"}>Analisar${nFiles ? ` ${nFiles} ${nFiles === 1 ? "arquivo" : "arquivos"}` : ""}</button>`
     );
     const o = this.overlay;
     const on = (k, fn) => o.querySelector(`[data-a="${k}"]`)?.addEventListener("click", fn);
@@ -220,7 +224,7 @@ export class BatchImport {
   formatActiveNames(activeNames) {
     const arr = [...activeNames];
     if (!arr.length) return this.ocrLabel || "";
-    const preview = arr.length <= 2 ? arr.join(" · ") : `${arr.slice(0, 2).join(" · ")} (+${arr.length - 2})`;
+    const preview = arr.length <= 2 ? arr.join(", ") : `${arr.slice(0, 2).join(", ")} (+${arr.length - 2})`;
     return this.ocrLabel ? `${preview} (${this.ocrLabel})` : preview;
   }
 
@@ -281,12 +285,12 @@ export class BatchImport {
     const pct = Math.round((this.done / Math.max(1, n)) * 100);
     const conc = Math.max(1, Math.min(this.concurrency || 8, Math.max(1, n)));
     this.shell(
-      `Lendo e classificando documentos em paralelo (${conc}x)…`,
+      `Analisando documentos (${conc}x)…`,
       `<div class="da-loading bi-loading"><div class="da-orb"></div>
-        <b data-bi-count>${this.done} de ${n} analisado(s)</b>
+        <b data-bi-count>${this.done} de ${n}</b>
         <span class="bi-cur" data-bi-cur>${escapeHtml(this.current || "")}</span>
         <div class="tl-progress"><i data-bi-bar style="width:${pct}%"></i></div></div>`,
-      `<span style="flex:1"></span><button type="button" class="btn btn-secondary" data-a="stop">${this.cancel ? "Parando…" : "Parar e revisar o que já foi lido"}</button>`
+      `<span style="flex:1"></span><button type="button" class="btn btn-secondary" data-a="stop">${this.cancel ? "Parando…" : "Parar e revisar lidos"}</button>`
     );
     this.overlay.querySelector('[data-a="stop"]').addEventListener("click", () => {
       this.cancel = true;
@@ -302,7 +306,7 @@ export class BatchImport {
     const cnt = this.overlay.querySelector("[data-bi-count]");
     const cur = this.overlay.querySelector("[data-bi-cur]");
     const bar = this.overlay.querySelector("[data-bi-bar]");
-    if (cnt) cnt.textContent = `${this.done} de ${n} analisado(s)`;
+    if (cnt) cnt.textContent = `${this.done} de ${n}`;
     if (cur) cur.textContent = this.current || "";
     if (bar) bar.style.width = `${pct}%`;
   }
@@ -437,9 +441,9 @@ export class BatchImport {
         const isAttach = r.action.startsWith("attach");
         return `<tr class="${r.include && r.action !== "skip" ? "" : "off"} ${r.error ? "err" : ""}" data-i="${i}">
           <td><input type="checkbox" data-f="include" ${r.include ? "checked" : ""}/></td>
-          <td class="bi-file"><button type="button" class="bi-fname" data-prev="${i}" title="${escapeHtml(r.file.path)}">${IMG.test(r.file.name) ? "🖼️" : "📄"} ${escapeHtml(r.file.name)}</button>
+          <td class="bi-file"><button type="button" class="bi-fname" data-prev="${i}" title="${escapeHtml(r.file.path)}">${escapeHtml(r.file.name)}</button>
             ${this.mode === "auto" ? `<span class="bi-conf ${r.conf >= 0.7 ? "hi" : r.conf >= 0.45 ? "mid" : "lo"}" title="Confiança da classificação">${pct(r.conf)}</span>` : ""}
-            ${r.semNome ? `<span class="bi-conf lo" title="O documento não cita o seu nome (do Perfil). Confira se é mesmo seu.">⚠️ sem seu nome</span>` : ""}
+            ${r.semNome ? `<span class="bi-conf lo" title="O documento não cita o seu nome (do Perfil). Confira se é mesmo seu.">sem seu nome</span>` : ""}
             ${r.note ? `<small class="bi-note">${escapeHtml(r.note)}</small>` : ""}</td>
           <td><select class="form-select bi-cat ${lowConf ? "warn" : ""}" data-f="cat" style="--c:${color(r.cat)}" ${isAttach ? "disabled" : ""}>${cats.map(([key, s]) => `<option value="${key}" ${key === r.cat ? "selected" : ""}>${escapeHtml(s.group)}</option>`).join("")}</select></td>
           <td><select class="form-select" data-f="tipo" ${isAttach ? "disabled" : ""}>
@@ -448,39 +452,41 @@ export class BatchImport {
             </select></td>
           <td><input class="form-input bi-ano" data-f="ano" inputmode="numeric" value="${escapeHtml(String(r.ano || ""))}" placeholder="ano" ${isAttach ? "disabled" : ""}/></td>
           <td><input class="form-input" data-f="text" value="${escapeHtml(r.text)}" placeholder="${escapeHtml(mainField(r.cat))}" ${isAttach ? "disabled" : ""}/>
-            ${r.extra.journal || r.extra.identifier ? `<small class="bi-meta">${escapeHtml([r.extra.journal, r.extra.identifier && /^10\./.test(r.extra.identifier) ? `DOI ${r.extra.identifier}` : null, r.extra.qualis ? `Qualis ${r.extra.qualis}` : null].filter(Boolean).join(" · "))}</small>` : ""}</td>
+            ${r.extra.journal || r.extra.identifier ? `<small class="bi-meta">${escapeHtml([r.extra.journal, r.extra.identifier && /^10\./.test(r.extra.identifier) ? `DOI ${r.extra.identifier}` : null, r.extra.qualis ? `Qualis ${r.extra.qualis}` : null].filter(Boolean).join(", "))}</small>` : ""}</td>
           <td><select class="form-select bi-act" data-f="action">
-              <option value="create" ${r.action === "create" ? "selected" : ""}>➕ Criar registro</option>
+              <option value="create" ${r.action === "create" ? "selected" : ""}>Criar registro</option>
               ${r.matches
                 .map((m) => {
                   const v = `attach:${m.category}:${m.id}`;
-                  const t = `📎 Anexar a #${m.id} ${label(m.category)} — ${String(m.label || "").slice(0, 40)}${m.dup ? " (mesmo DOI/título)" : ` (${pct(m.score)})`}${m.hasFile ? " · substitui o atual" : ""}`;
+                  const t = `Anexar a #${m.id} (${label(m.category)}): ${String(m.label || "").slice(0, 40)}${m.dup ? ", mesmo DOI/título" : `, ${pct(m.score)}`}${m.hasFile ? ", substitui o atual" : ""}`;
                   return `<option value="${v}" ${r.action === v ? "selected" : ""}>${escapeHtml(t)}</option>`;
                 })
                 .join("")}
-              <option value="skip" ${r.action === "skip" ? "selected" : ""}>⏭️ Ignorar</option>
+              <option value="skip" ${r.action === "skip" ? "selected" : ""}>Ignorar</option>
             </select></td>
         </tr>`;
       })
       .join("");
+    const nChecked = this.rows.filter((r) => r.include).length;
+    const nImp = k.novos + k.anexos;
     this.shell(
-      `${this.rows.length} arquivo(s) analisado(s). Confira a categoria, o tipo e o título — você pode alterar qualquer linha antes de importar.`,
+      `${this.rows.length} ${this.rows.length === 1 ? "arquivo analisado" : "arquivos analisados"}. Revise as linhas antes de importar.`,
       `<div class="bi-bulk">
-          <span class="bi-sum"><b>${k.novos}</b> novo(s) · <b>${k.anexos}</b> anexo(s) a registros existentes · <b>${k.pular}</b> ignorado(s)</span>
+          <span class="bi-sum"><b>${k.novos}</b> ${k.novos === 1 ? "novo" : "novos"}, <b>${k.anexos}</b> ${k.anexos === 1 ? "anexo" : "anexos"}, <b>${k.pular}</b> ${k.pular === 1 ? "ignorado" : "ignorados"}</span>
           <span style="flex:1"></span>
           <div class="bi-apply">
-            <span class="muted">Aplicar às <b>${this.rows.filter((r) => r.include).length}</b> linha(s) marcada(s):</span>
+            <span class="muted">Aplicar às <b>${nChecked}</b> ${nChecked === 1 ? "marcada" : "marcadas"}:</span>
             <select class="form-select" data-bulk="cat"><option value="">Categoria…</option>${cats.map(([key, s]) => `<option value="${key}" ${this.bulkCat === key ? "selected" : ""}>${escapeHtml(s.group)}</option>`).join("")}</select>
             <select class="form-select" data-bulk="tipo"><option value="">Tipo…</option>${this.bulkTipoOptions()}</select>
-            <button type="button" class="btn btn-primary btn-sm" data-a="bulk" ${this.bulkCat || this.bulkTipo ? "" : "disabled"}>Aplicar</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-a="bulk" ${this.bulkCat || this.bulkTipo ? "" : "disabled"}>Aplicar</button>
           </div>
         </div>
         <div class="bi-table-wrap"><table class="bi-table">
           <colgroup><col class="c-chk"/><col class="c-file"/><col class="c-cat"/><col class="c-tipo"/><col class="c-ano"/><col class="c-text"/><col class="c-act"/></colgroup>
           <thead><tr><th><input type="checkbox" data-all ${allOn ? "checked" : ""}/></th><th>Arquivo</th><th>Categoria</th><th>Tipo</th><th>Ano</th><th>Título / descrição</th><th>Ação</th></tr></thead>
           <tbody>${rowsHtml}</tbody></table></div>`,
-      `<button type="button" class="btn btn-secondary" data-a="back">← Voltar</button><span style="flex:1"></span>
-       <button type="button" class="btn btn-primary" data-a="import" ${k.novos + k.anexos ? "" : "disabled"}>Importar ${k.novos + k.anexos} arquivo(s)</button>`,
+      `<button type="button" class="btn btn-secondary" data-a="back">Voltar</button><span style="flex:1"></span>
+       <button type="button" class="btn btn-primary" data-a="import" ${nImp ? "" : "disabled"}>Importar ${nImp} ${nImp === 1 ? "arquivo" : "arquivos"}</button>`,
       true
     );
     const o = this.overlay;
@@ -590,8 +596,8 @@ export class BatchImport {
     this.bulkCat = "";
     this.bulkTipo = "";
     this.renderReview();
-    const label = `${CATEGORY_SCHEMAS[cat]?.group || cat}${tipo ? ` › ${tipo}` : ""}`;
-    showToast(n ? `${label} aplicado a ${n} linha(s)${kept ? ` · ${kept} anexo(s) a registros existentes mantido(s)` : ""}` : "Nenhuma linha marcada para alterar", n ? "success" : "info", 3500);
+    const label = `${CATEGORY_SCHEMAS[cat]?.group || cat}${tipo ? `, ${tipo}` : ""}`;
+    showToast(n ? `${label} aplicado a ${n} ${n === 1 ? "linha" : "linhas"}${kept ? `; ${kept} ${kept === 1 ? "anexo existente mantido" : "anexos existentes mantidos"}` : ""}` : "Nenhuma linha marcada para alterar.", n ? "success" : "info", 3500);
   }
 
   // ---------------------------------------------------------------- 4. importação
@@ -687,11 +693,11 @@ export class BatchImport {
     const label = (cat) => CATEGORY_SCHEMAS[cat]?.group || cat;
     this.shell(
       "Importação concluída.",
-      `<div class="bi-done"><div class="rb-check-big">✓</div>
-        <h3>${r.created} registro(s) criado(s) · ${r.attached} comprovante(s) anexado(s)</h3>
+      `<div class="bi-done">
+        <h3>${r.created} ${r.created === 1 ? "registro criado" : "registros criados"}, ${r.attached} ${r.attached === 1 ? "comprovante anexado" : "comprovantes anexados"}</h3>
         ${r.cats.size ? `<p class="muted">Em: ${[...r.cats].map((c) => escapeHtml(label(c))).join(", ")}</p>` : ""}
-        <p class="dd-note">Os registros criados levam os dados lidos de cada documento — vale abrir e conferir os que tinham confiança baixa.</p>
-        ${r.errors.length ? `<details class="rb-failed" open><summary>⚠️ ${r.errors.length} arquivo(s) com erro</summary><ul>${r.errors.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul></details>` : ""}
+        <p class="dd-note">Confira os registros que tiveram confiança baixa.</p>
+        ${r.errors.length ? `<details class="rb-failed" open><summary>${r.errors.length} ${r.errors.length === 1 ? "arquivo" : "arquivos"} com erro</summary><ul>${r.errors.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul></details>` : ""}
       </div>`,
       `<span style="flex:1"></span><button type="button" class="btn btn-primary" data-x>Fechar</button>`
     );

@@ -479,9 +479,9 @@ export function renderNetwork(host, g, opts, handlers = {}) {
   const tipHtml = (n) => {
     const parts = [`<b>${escapeHtml(n.nome)}</b>`];
     if (n.eu) parts.push("Você (dono do currículo)");
-    parts.push(`${fmt(n.n)} produção(ões) no período`);
-    if (!n.eu) parts.push(`${fmt(n.deg)} coautor(es) nesta rede`);
-    if (n.orientado) parts.push(`🎓 Orientado: ${escapeHtml(n.orientado.niveis.join(", ") || "orientação")}`);
+    parts.push(`${fmt(n.n)} ${n.n === 1 ? "produção" : "produções"} no período`);
+    if (!n.eu) parts.push(`${fmt(n.deg)} ${n.deg === 1 ? "coautor" : "coautores"} nesta rede`);
+    if (n.orientado) parts.push(`Orientado: ${escapeHtml(n.orientado.niveis.join(", ") || "orientação")}`);
     if (n.com >= 0 && opts.cor === "comunidade") parts.push(`Grupo ${n.com + 1}`);
     return parts.join("<br>");
   };

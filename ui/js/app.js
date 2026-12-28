@@ -8,6 +8,7 @@ import {
   getCategoryMappings,
   showToast,
   escapeHtml,
+  DEFAULT_QUALIS,
   registerCustomCategory,
   unregisterCustomCategories,
   applyCategoryOrder,
@@ -16,30 +17,38 @@ import {
   readSavedCategoryOverrides,
   writeSavedCategoryOverrides,
   applyCategoryOverrides,
+  DEFAULT_CATEGORY_ORDER,
 } from "./utils.js";
-import { ProfilePanel } from "./components/profile.js";
 import { HomeView } from "./components/home.js";
-import { ToolsView } from "./components/tools.js";
-import { AboutView } from "./components/about.js";
-import { updater } from "./components/updater.js";
-import { cadastro } from "./components/cadastro.js";
-import { PALETTE } from "./components/charts.js";
-import { DocAnalyzer } from "./components/docAnalyzer.js";
-import { BatchImport } from "./components/batchImport.js";
 import { TableView } from "./components/table.js";
-import { RecordModal } from "./components/modal.js";
-import { Previewer } from "./components/previewer.js";
-import { SubfoldersView } from "./components/subfolders.js";
-import { ChartsView } from "./components/charts.js";
-import { SettingsView, DEFAULT_QUALIS } from "./components/settings.js";
-import { XmlImportModal } from "./components/xmlImport.js";
-import { ReportBuilder, buildCategoryPreview } from "./components/reportBuilder.js";
-import { REPORT_THEMES, getTheme } from "./pdf/themes.js";
-import { LinkerModal } from "./components/linker.js";
-import { ProofPickerModal } from "./components/proofPicker.js";
 import { FilterBar, matchesSearch } from "./components/filterBar.js";
-import { AppTour } from "./components/tour.js";
+import { PALETTE } from "./paleta.js";
+import { REPORT_THEMES, getTheme } from "./pdf/themes.js";
 import { applyTheme, easyClose } from "./theme.js";
+import { icone, iconeCategoria, preencherIcones } from "./icons.js";
+
+/**
+ * Componente que só é baixado no primeiro uso. As chamadas de método esperam o carregamento;
+ * `obter()` devolve a instância e `instancia` é null enquanto ela não existir.
+ */
+function sobDemanda(criar) {
+  let espera = null;
+  let instancia = null;
+  const obter = () =>
+    (espera ||= criar().then((c) => (instancia = c)).catch((e) => {
+      espera = null; // permite tentar de novo depois de uma queda de conexão
+      showToast(`Não foi possível carregar esta tela: ${e?.message || e}`, "error", 5000);
+      throw e;
+    }));
+  return new Proxy({}, {
+    get(_, nome) {
+      if (nome === "obter") return obter;
+      if (nome === "instancia") return instancia;
+      if (nome === "then") return undefined;
+      return (...args) => obter().then((c) => c[nome](...args));
+    },
+  });
+}
 
 const GROUP_BY_CATEGORY = {
   dadosgerais: "Dados gerais",
@@ -59,21 +68,17 @@ class App {
   constructor() {
     this.currentCategory = "producoes";
     this.isSubpastasView = false;
-    this.view = "home"; // home | records | subpastas | graficos | configuracoes | ferramentas | sobre
+    this.view = "home"; // home | records | subpastas | graficos | configuracoes | ferramentas
     this.qualis = DEFAULT_QUALIS.slice();
     this.records = [];
     this.mappings = [];
     this.stats = null;
 
-    this.searchDebounceTimer = null;
     this.crossHintTimer = null;
     this.crossHintReqId = 0;
 
     // DOM Elements
     this.viewTitle = document.getElementById("view-title");
-    this.viewSubtitle = document.getElementById("view-subtitle");
-    this.inputSearch = document.getElementById("input-search");
-    this.btnClearSearch = document.getElementById("btn-clear-search");
     this.allRecords = [];
     this.filterBar = new FilterBar({
       container: document.getElementById("filter-bar"),
@@ -82,13 +87,11 @@ class App {
       onSelectCategory: (cat) => this.switchCategoryFromHint(cat),
     });
     this.segComp = document.getElementById("seg-comprovante");
-    this.segLink = document.getElementById("seg-link");
     this.btnNewRecord = document.getElementById("btn-new-record");
     this.btnRefresh = document.getElementById("btn-refresh");
     this.btnEmptyNewRecord = document.getElementById("btn-empty-new-record");
     this.tableContainer = document.getElementById("table-container");
     this.subfoldersContainer = document.getElementById("subfolders-container");
-    this.dbStatusText = document.getElementById("db-status-text");
 
     // Delete Modal Elements
     this.deleteModalOverlay = document.getElementById("delete-modal-overlay");
@@ -105,7 +108,7 @@ class App {
     this._batchEditTargetRecords = [];
 
     // Components
-    this.previewer = new Previewer();
+    this.previewer = sobDemanda(async () => new (await import("./components/previewer.js")).Previewer());
     window._previewer = this.previewer;
     window._app = this;
     window.app = this;
@@ -130,6 +133,10 @@ class App {
           : (rec.doi || rec.url || rec.identifier);
         if (d) api.openDoi(d).catch((e) => showToast(`Erro ao abrir DOI: ${e}`, "error"));
       },
+      onAttach: async (rec) => {
+        const path = await api.selectPdfFile();
+        if (path) this.attachDroppedFilesToRecord(rec, [].concat(path));
+      },
       onLinkProof: (recs) => this.openProofPickerFor(recs),
       onBulkLinkProof: (recs) => this.openProofPickerFor(recs),
       onBulkDuplicate: (recs) => this.bulkDuplicateRecords(recs),
@@ -141,68 +148,84 @@ class App {
       onFileDropOnRow: (rec, filePath) => this.attachDroppedFileToRecord(rec, filePath),
     });
 
-    this.recordModal = new RecordModal({
-      previewer: this.previewer,
-      onSaved: () => {
-        this.loadRecords();
-        this.loadStats();
-      },
+    this.recordModal = sobDemanda(async () => {
+      const { RecordModal } = await import("./components/modal.js");
+      return new RecordModal({
+        previewer: await this.previewer.obter(),
+        onSaved: () => {
+          this.loadRecords();
+          this.loadStats();
+        },
+      });
     });
 
-    this.subfoldersView = new SubfoldersView({
-      onMappingAdded: () => {
-        this.loadMappings();
-        this.loadStats();
-      },
-      onAuditFolders: () => {
-        this.showTools();
-        this.toolsView.open("folders_audit");
-      },
+    this.subfoldersView = sobDemanda(async () => {
+      const { SubfoldersView } = await import("./components/subfolders.js");
+      return new SubfoldersView({
+        onMappingAdded: () => {
+          this.loadMappings();
+          this.loadStats();
+        },
+        onAuditFolders: () => {
+          this.showTools();
+          this.toolsView.open("folders_audit");
+        },
+      });
     });
 
     this.chartsContainer = document.getElementById("charts-container");
     this.settingsContainer = document.getElementById("settings-container");
-    this.topbarCenter = document.querySelector(".topbar-center");
-    this.chartsView = new ChartsView({ container: this.chartsContainer });
-    this.settingsView = new SettingsView({
-      container: this.settingsContainer,
-      onTheme: (t) => applyTheme(t),
-      onBackup: () => {
-        this.showTools();
-        this.toolsView.open("backup");
-      },
-      onCategories: async () => {
-        await this.loadCustomCategories();
-        await Promise.all([this.loadMappings(), this.loadStats()]);
-        this.settingsView.setData(this.mappings, this.qualis, this.stats);
-      },
-      onChanged: async () => {
-        await Promise.all([this.loadMappings(), this.loadQualis(), this.loadStats()]);
-        this.settingsView.setData(this.mappings, this.qualis, this.stats);
-        this.settingsView.render();
-      },
+    this.chartsView = sobDemanda(async () => {
+      const { ChartsView } = await import("./components/charts.js");
+      return new ChartsView({ container: this.chartsContainer });
     });
-    this.xmlImport = new XmlImportModal({
-      onImported: async () => {
-        const unState = this.toolsView?.getState ? this.toolsView.getState("scholar_unmatched") : null;
-        if (unState) {
-          unState.data = null;
-          unState.ignoredIds?.clear();
-          unState.selectedScholarIds?.clear();
-        }
-        if (this.profilePanel) {
-          this.profilePanel.p = null;
-        }
-        await Promise.all([this.loadStats(), this.loadMappings()]);
-        if (this.view === "home") this.homeView.show();
-        else if (this.view === "graficos") this.chartsView.show();
-        else if (this.view === "records") this.switchCategory("producoes");
-      },
+    this.settingsView = sobDemanda(async () => {
+      const { SettingsView } = await import("./components/settings.js");
+      return new SettingsView({
+        container: this.settingsContainer,
+        onTheme: (t) => applyTheme(t),
+        onTour: async () => {
+          await this.showHome();
+          this.tour.start(0);
+        },
+        onBackup: () => {
+          this.showTools();
+          this.toolsView.open("backup");
+        },
+        onCategories: async () => {
+          await this.loadCustomCategories();
+          await Promise.all([this.loadMappings(), this.loadStats()]);
+          this.settingsView.setData(this.mappings, this.qualis, this.stats);
+        },
+        onChanged: async () => {
+          await Promise.all([this.loadMappings(), this.loadQualis(), this.loadStats()]);
+          this.settingsView.setData(this.mappings, this.qualis, this.stats);
+          this.settingsView.render();
+        },
+      });
+    });
+    this.xmlImport = sobDemanda(async () => {
+      const { XmlImportModal } = await import("./components/xmlImport.js");
+      return new XmlImportModal({
+        onImported: async () => {
+          const unState = this.toolsView.instancia?.getState("scholar_unmatched");
+          if (unState) {
+            unState.data = null;
+            unState.ignoredIds?.clear();
+            unState.selectedScholarIds?.clear();
+          }
+          if (this.profilePanel.instancia) this.profilePanel.instancia.p = null;
+          await Promise.all([this.loadStats(), this.loadMappings()]);
+          if (this.view === "home") this.homeView.show();
+          else if (this.view === "graficos") this.chartsView.show();
+          else if (this.view === "records") this.switchCategory("producoes");
+        },
+      });
     });
 
     window.addEventListener("profile-updated", async () => {
-      if (this.profilePanel) {
-        this.profilePanel.p = null;
+      if (this.profilePanel.instancia) {
+        this.profilePanel.instancia.p = null;
         if (this.currentCategory === "dadosgerais") {
           await this.profilePanel.show();
         }
@@ -212,37 +235,54 @@ class App {
       }
     });
 
-    this.linker = new LinkerModal({
-      previewer: this.previewer,
-      onChanged: async () => {
-        await Promise.all([this.loadStats(), this.loadMappings()]);
-        if (this.view === "home") this.homeView.show();
-        else if (this.view === "records") await this.loadRecords();
-      },
+    this.linker = sobDemanda(async () => {
+      const { LinkerModal } = await import("./components/linker.js");
+      return new LinkerModal({
+        previewer: await this.previewer.obter(),
+        onChanged: async () => {
+          await Promise.all([this.loadStats(), this.loadMappings()]);
+          if (this.view === "home") this.homeView.show();
+          else if (this.view === "records") await this.loadRecords();
+        },
+      });
     });
-    this.reportBuilder = new ReportBuilder({
-      previewer: this.previewer,
-      onLink: () => this.linker.open(),
-      onEditProfile: async () => {
-        this.profilePanel.mode = "both";
-        this.profilePanel.collapsed = false;
-        await this.switchCategory("dadosgerais");
-      },
+    this.reportBuilder = sobDemanda(async () => {
+      const { ReportBuilder } = await import("./components/reportBuilder.js");
+      return new ReportBuilder({
+        previewer: await this.previewer.obter(),
+        onLink: () => this.linker.open(),
+        onEditProfile: async () => {
+          const perfil = await this.profilePanel.obter();
+          perfil.mode = "both";
+          perfil.collapsed = false;
+          await this.switchCategory("dadosgerais");
+        },
+      });
     });
-    this.profilePanel = new ProfilePanel({
-      container: document.getElementById("profile-panel"),
-      onSaved: () => {
-        if (this.view === "home") this.homeView.show();
-      },
-      onNewRecord: () => this.recordModal.openCreate("dadosgerais", this.mappings),
-      onModeChange: (mode) => this.syncProfileMode(mode),
+    this.profilePanel = sobDemanda(async () => {
+      const { ProfilePanel } = await import("./components/profile.js");
+      return new ProfilePanel({
+        container: document.getElementById("profile-panel"),
+        onSaved: () => {
+          if (this.view === "home") this.homeView.show();
+        },
+        onNewRecord: () => this.recordModal.openCreate("dadosgerais", this.mappings),
+        onModeChange: (mode) => this.syncProfileMode(mode),
+      });
     });
     this.homeContainer = document.getElementById("home-container");
     this.toolsContainer = document.getElementById("tools-container");
-    this.aboutContainer = document.getElementById("about-container");
-    this.tour = new AppTour();
+    this.tour = sobDemanda(async () => {
+      const { AppTour } = await import("./components/tour.js");
+      return new AppTour();
+    });
     this.homeView = new HomeView({
       container: this.homeContainer,
+      onTitle: (title) => {
+        this.homeTitle = title;
+        if (this.view === "home") this.viewTitle.textContent = title;
+      },
+      onTab: (aba) => this.marcarRota(aba === "overview" ? "home" : `home/${aba}`),
       onNavigateCategory: (cat) => this.switchCategory(cat),
       onOpenXmlImport: () => this.xmlImport.open(),
       onOpenNewFromDoi: async () => {
@@ -266,10 +306,7 @@ class App {
         if (toolKey) this.toolsView.open(toolKey);
       },
       onOpenTools: () => this.showTools(),
-      onOpenPendencias: () => {
-        this.showTools();
-        this.toolsView.open("pendencias");
-      },
+      onOpenPendencias: (chave) => this.abrirPendencias(chave),
       onOpenSubfolders: () => this.switchToSubpastasView(),
       onOpenSettings: () => this.showSettings(),
       onOpenAbout: () => this.showAbout(),
@@ -280,52 +317,67 @@ class App {
       onPreviewRecord: (rec) => this.previewer.open(rec),
       onOpenRecentRecord: (rec) => this.openRecordForEdit(rec?.category || "producoes", rec?.id, rec),
     });
-    this.toolsView = new ToolsView({
-      container: this.toolsContainer,
-      openLinker: () => this.linker.open(),
-      onCreateWithData: (cat, data, cb) => this.openCreateRecordWithData(cat, data, cb),
-      openRecord: (cat, id) => this.openRecordForEdit(cat, id),
-      openReport: (pkg) => this.reportBuilder.open(pkg),
-      previewer: this.previewer,
-      onChanged: async () => {
-        await Promise.all([this.loadStats(), this.loadMappings()]);
-        if (this.view === "home") this.homeView.show();
-      },
+    this.toolsView = sobDemanda(async () => {
+      const { ToolsView } = await import("./components/tools.js");
+      return new ToolsView({
+        container: this.toolsContainer,
+        openLinker: () => this.linker.open(),
+        onRota: (k) => {
+          if (this.view === "ferramentas") this.marcarRota(k ? `ferramentas/${k}` : "ferramentas");
+        },
+        onCreateWithData: (cat, data, cb) => this.openCreateRecordWithData(cat, data, cb),
+        openRecord: (cat, id) => this.openRecordForEdit(cat, id),
+        openReport: (pkg) => this.reportBuilder.open(pkg),
+        previewer: await this.previewer.obter(),
+        onChanged: async () => {
+          await Promise.all([this.loadStats(), this.loadMappings()]);
+          if (this.view === "home") this.homeView.show();
+        },
+      });
     });
-    this.aboutView = new AboutView({ container: this.aboutContainer });
-    this.docAnalyzer = new DocAnalyzer({
-      getMappings: () => this.mappings,
-      onCreate: async (cat, tipo, campos, path) => {
-        if (this.view !== "records" || cat !== this.currentCategory) await this.switchCategory(cat);
-        // produções continuam com a leitura de DOI/Crossref; as demais já vêm classificadas
-        this.recordModal.openCreateWithFile(cat, path, this.mappings, cat === "producoes");
-        const f = this.recordModal.prefill(tipo, campos);
-        if (f.length > 1) showToast(`Preenchido a partir do documento: ${f.join(", ")} — revise antes de salvar`, "info", 4500);
-      },
-      onAttached: async (cat) => {
-        await this.loadStats();
-        if (this.view === "records") {
-          if (cat !== this.currentCategory) await this.switchCategory(cat);
-          else await this.loadRecords();
-        }
-      },
+    this.docAnalyzer = sobDemanda(async () => {
+      const { DocAnalyzer } = await import("./components/docAnalyzer.js");
+      return new DocAnalyzer({
+        getMappings: () => this.mappings,
+        onCreate: async (cat, tipo, campos, path) => {
+          if (this.view !== "records" || cat !== this.currentCategory) await this.switchCategory(cat);
+          // produções continuam com a leitura de DOI/Crossref; as demais já vêm classificadas
+          await this.recordModal.openCreateWithFile(cat, path, this.mappings, cat === "producoes");
+          const f = await this.recordModal.prefill(tipo, campos);
+          if (f.length > 1) showToast(`Preenchido do documento: ${f.join(", ")}. Revise antes de salvar.`, "info", 4500);
+        },
+        onAttached: async (cat) => {
+          await this.loadStats();
+          if (this.view === "records") {
+            if (cat !== this.currentCategory) await this.switchCategory(cat);
+            else await this.loadRecords();
+          }
+        },
+      });
     });
 
-    this.batchImport = new BatchImport({
-      getMappings: () => this.mappings,
-      previewer: this.previewer,
-      onDone: async (cats) => {
-        await this.loadStats();
-        if (this.view === "home") {
-          this.homeView.show();
-        } else if (this.view === "records") {
-          if (cats.length === 1 && cats[0] !== this.currentCategory) await this.switchCategory(cats[0]);
-          else await this.loadRecords();
-        }
-      },
+    this.batchImport = sobDemanda(async () => {
+      const { BatchImport } = await import("./components/batchImport.js");
+      return new BatchImport({
+        getMappings: () => this.mappings,
+        previewer: await this.previewer.obter(),
+        onDone: async (cats) => {
+          await this.loadStats();
+          if (this.view === "home") {
+            this.homeView.show();
+          } else if (this.view === "records") {
+            if (cats.length === 1 && cats[0] !== this.currentCategory) await this.switchCategory(cats[0]);
+            else await this.loadRecords();
+          }
+        },
+      });
     });
 
     this.bindEvents();
+  }
+
+  formularioAberto() {
+    return document.getElementById("record-modal-overlay").style.display === "flex";
   }
 
   /**
@@ -334,7 +386,7 @@ class App {
    */
   async newFromFile(path) {
     // modal já aberto: só troca o anexo
-    if (this.recordModal.overlay.style.display === "flex") {
+    if (this.formularioAberto()) {
       this.recordModal.setSourceFile(path);
       return;
     }
@@ -343,7 +395,7 @@ class App {
   }
 
   /**
-   * ⚡ na linha de uma produção sem comprovante: DOI (ou busca pelo título) → PDF de acesso aberto
+   * na linha de uma produção sem comprovante: DOI (ou busca pelo título) → PDF de acesso aberto
    * → anexa direto ao registro. Se o PDF não puder ser baixado, abre o registro com as opções.
    */
   async fetchPdfFor(rec) {
@@ -357,7 +409,7 @@ class App {
       if (!doi) {
         if (String(rec.titulo || "").trim().length < 15) throw "registro sem DOI e com título curto demais para buscar";
         doi = await api.findDoiByTitle(rec.titulo);
-        if (!doi) throw "nenhum DOI com esse título na Crossref — abra o registro e cole o DOI";
+        if (!doi) throw "nenhum DOI com esse título na Crossref. Abra o registro e cole o DOI";
       }
       const res = await api.resolveDoi(doi, true);
       if (res.pdf_path) {
@@ -368,7 +420,7 @@ class App {
         }
         await api.updateRecord("producoes", rec.id, data, res.pdf_path);
         const ver = { publicada: "versão publicada", aceita: "versão aceita", preprint: "preprint" }[res.pdf_versao] || "PDF";
-        showToast(`📄 PDF anexado (${ver}) — #${rec.id} ${String(rec.titulo || "").slice(0, 50)}`, "success", 4500);
+        showToast(`PDF anexado (${ver}): ${String(rec.titulo || "").slice(0, 50)}`, "success", 4500);
         tv.busy.delete(rec.id);
         await this.loadRecords();
       } else {
@@ -387,7 +439,6 @@ class App {
 
   askPreviewMode(groupName, count, filtered, designInicial) {
     return new Promise((resolve) => {
-      // Padrão sempre alta resolução (compress = false)
       let compress = false;
       let design = getTheme(designInicial).id;
 
@@ -395,43 +446,30 @@ class App {
       overlay.className = "modal-overlay";
       overlay.style.display = "flex";
       overlay.innerHTML = `
-        <div class="modal-dialog modal-dialog-sm" style="max-width:460px;">
+        <div class="modal-dialog modal-dialog-sm">
           <header class="modal-header">
-            <h3 class="modal-title">👁️ Preview · ${groupName}</h3>
+            <h3 class="modal-title">Comprovantes de ${escapeHtml(groupName)}</h3>
             <button type="button" class="btn-close-modal" data-cancel aria-label="Fechar">&times;</button>
           </header>
-          <div class="modal-body" style="padding:18px 20px; display:flex; flex-direction:column; gap:14px;">
-            <p style="margin:0; font-size:13px; color:var(--text-secondary);">
-              Serão incluídos <b>${count}</b> comprovante(s)${filtered ? " (conforme os filtros atuais)" : ""}.
-            </p>
-            <div style="display:flex; flex-direction:column; gap:6px;">
-              <span style="font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.4px; color:var(--text-muted);">Qualidade / Tamanho</span>
-              <div class="seg" style="width:100%; display:flex;">
-                <button type="button" data-qual="high" class="${!compress ? "on" : ""}" style="flex:1; font-size:12px;">💎 Máxima resolução</button>
-                <button type="button" data-qual="compact" class="${compress ? "on" : ""}" style="flex:1; font-size:12px;">🗜️ Compactado (leve)</button>
+          <div class="modal-body">
+            <p class="hm-nota">${count === 1 ? "1 comprovante" : `${count} comprovantes`}${filtered ? ", conforme os filtros" : ""}.</p>
+            <div class="form-group">
+              <span class="form-label">Qualidade</span>
+              <div class="seg">
+                <button type="button" data-qual="high" class="on">Original</button>
+                <button type="button" data-qual="compact">Compactada</button>
               </div>
             </div>
-            <div style="display:flex; flex-direction:column; gap:6px;">
-              <span style="font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.4px; color:var(--text-muted);">Layout do PDF</span>
-              <select data-design class="form-select" style="width:100%;">${REPORT_THEMES.map((t) => `<option value="${t.id}" ${t.id === design ? "selected" : ""}>${t.name} — ${t.desc}</option>`).join("")}</select>
-            </div>
-            <div style="display:flex; flex-direction:column; gap:8px;">
-              <span style="font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.4px; color:var(--text-muted);">Páginas de cada comprovante</span>
-              <button type="button" class="btn btn-primary" data-mode="first" style="justify-content:flex-start; text-align:left; padding:12px 14px; height:auto; display:flex; flex-direction:column; align-items:flex-start; gap:3px;">
-                <span style="font-size:13.5px; font-weight:700;">📄 Somente a primeira página</span>
-                <span style="font-size:11.5px; font-weight:400; opacity:0.9;">Mais rápido e leve — ideal para conferir capas e títulos de artigos.</span>
-              </button>
-              <button type="button" class="btn btn-secondary" data-mode="full" style="justify-content:flex-start; text-align:left; padding:12px 14px; height:auto; display:flex; flex-direction:column; align-items:flex-start; gap:3px;">
-                <span style="font-size:13.5px; font-weight:700;">📚 Arquivo inteiro</span>
-                <span style="font-size:11.5px; font-weight:400; color:var(--text-secondary);">Inclui todas as páginas completas de cada PDF anexado.</span>
-              </button>
+            <div class="form-group">
+              <label class="form-label" for="previa-layout">Layout</label>
+              <select data-design id="previa-layout" class="form-select">${REPORT_THEMES.map((t) => `<option value="${t.id}" ${t.id === design ? "selected" : ""}>${t.name}</option>`).join("")}</select>
             </div>
           </div>
-          <footer class="modal-footer" style="padding:10px 20px;">
-            <button type="button" class="btn btn-secondary btn-sm" data-cancel>Cancelar</button>
+          <footer class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-mode="first">Só a primeira página</button>
+            <button type="button" class="btn btn-primary" data-mode="full">Arquivos inteiros</button>
           </footer>
-        </div>
-      `;
+        </div>`;
       document.getElementById("app")?.appendChild(overlay);
 
       overlay.querySelector("[data-design]")?.addEventListener("change", (e) => { design = e.target.value; });
@@ -454,12 +492,12 @@ class App {
   }
 
   /**
-   * 👁️ Preview comprovantes: monta em memória um PDF com os comprovantes dos registros
+   * Preview comprovantes: monta em memória um PDF com os comprovantes dos registros
    * exibidos na categoria atual (respeita busca e filtros) e abre no visualizador interno.
    */
   async previewCategoryProofs(forceOpts = null) {
     if (this._buildingPreview) {
-      showToast("Já há uma pré-visualização sendo montada — aguarde terminar", "info");
+      showToast("Já há uma pré-visualização sendo montada. Aguarde terminar.", "info");
       return;
     }
 
@@ -492,22 +530,24 @@ class App {
     }
     api.setSetting("preview_design", design).catch(() => { });
 
-    const title = `Comprovantes · ${schema.group}`;
-    const modeTxt = `${firstPageOnly ? "1ª pág." : "inteiro"} · ${compress ? "compactado" : "máxima"} · ${getTheme(design).name}`;
-    const sub = `Pré-visualização (${modeTxt}) · ${recs.length} comprovante(s)${filtered ? " (conforme filtros)" : ""}`;
-    const token = this.previewer.openPending(title, sub);
+    const title = `Comprovantes de ${schema.group}`;
+    const plural = (n) => (n === 1 ? "1 comprovante" : `${n} comprovantes`);
+    const sub = `${plural(recs.length)}${filtered ? ", conforme os filtros" : ""}`;
+    const previewer = await this.previewer.obter();
+    const token = previewer.openPending(title, sub);
     this._buildingPreview = true;
     try {
+      const { buildCategoryPreview } = await import("./components/reportBuilder.js");
       const res = await buildCategoryPreview(cat, recs, {
         firstPageOnly,
         compress,
         design,
         onProgress: ({ done, total, label }) =>
-          this.previewer.setProgress(token, `${done}/${total} · ${label}`, (done / total) * 100),
+          previewer.setProgress(token, `${done} de ${total}: ${label}`, (done / total) * 100),
       });
-      if (!this.previewer.isActive(token)) return; // fechado ou trocado durante a montagem
+      if (!previewer.isActive(token)) return; // fechado ou trocado durante a montagem
       if (!res) {
-        this.previewer.close();
+        previewer.close();
         return;
       }
       const slug = (s) =>
@@ -516,7 +556,7 @@ class App {
           .replace(/[\u0300-\u036f]/g, "")
           .replace(/[^A-Za-z0-9]+/g, "_")
           .replace(/^_+|_+$/g, "");
-      let authorName = this.profilePanel?.p?.values?.nome || "";
+      let authorName = this.profilePanel.instancia?.p?.values?.nome || "";
       if (!authorName) {
         try {
           const prof = await api.getSetting("profile");
@@ -531,12 +571,12 @@ class App {
         absPath = await api.writePreviewTemp(previewFilename, res.bytes);
       } catch { }
 
-      const mb = (res.bytes.length / 1048576).toFixed(1);
-      const extra = res.failed.length ? ` · ⚠️ ${res.failed.length} não incorporado(s)` : "";
-      this.previewer.openPdfBytes(
+      const mb = (res.bytes.length / 1048576).toFixed(1).replace(".", ",");
+      const extra = res.failed.length ? `, ${res.failed.length} de fora` : "";
+      previewer.openPdfBytes(
         res.bytes,
         previewFilename,
-        `Pré-visualização (${modeTxt}) · ${res.pages} páginas · ${mb} MB · ${res.attached} comprovante(s)${extra}`,
+        `${plural(res.attached)}${extra}, ${res.pages} páginas, ${mb} MB`,
         {
           absPath,
           firstPageOnly,
@@ -550,7 +590,7 @@ class App {
       }
     } catch (err) {
       console.error(err);
-      if (this.previewer.isActive(token)) this.previewer.close();
+      if (previewer.isActive(token)) previewer.close();
       showToast(`Falha ao montar a pré-visualização: ${err?.message || err}`, "error", 7000);
     } finally {
       this._buildingPreview = false;
@@ -605,11 +645,11 @@ class App {
     const overlay = document.getElementById("drop-overlay");
     const ok = (paths) => (paths || []).filter((p) => /\.(pdf|png|jpe?g)$/i.test(p));
     let draggingValidFiles = false;
-    // Banca avaliadora (aba Candidatos): aceita os pacotes .zip dos candidatos
-    const zipDrop = () => (window._activeZipDrop?.isOpen?.() ? window._activeZipDrop : null);
+    // telas com área de soltar própria: banca (.zip dos candidatos) e fila de pendências
+    const zipDrop = () => [window._activeZipDrop, window._filaDrop].find((d) => d?.isOpen?.()) || null;
 
     const findHoveredRowId = (pos) => {
-      if (!pos || this.view !== "records" || this.recordModal.overlay.style.display === "flex") return null;
+      if (!pos || this.view !== "records" || this.formularioAberto()) return null;
       const dpr = window.devicePixelRatio || 1;
       const attempts = dpr !== 1 ? [[pos.x / dpr, pos.y / dpr], [pos.x, pos.y]] : [[pos.x, pos.y]];
       for (const [cx, cy] of attempts) {
@@ -637,7 +677,7 @@ class App {
           window._activeProofPicker.setDragOver(draggingValidFiles);
           return;
         }
-        if (this.recordModal.overlay.style.display === "flex") {
+        if (this.formularioAberto()) {
           document.getElementById("file-dropzone")?.classList.toggle("drag-over", draggingValidFiles);
           overlay.classList.remove("on");
           return;
@@ -654,7 +694,7 @@ class App {
           window._activeProofPicker.setDragOver(true);
           return;
         }
-        if (this.recordModal.overlay.style.display === "flex") {
+        if (this.formularioAberto()) {
           document.getElementById("file-dropzone")?.classList.add("drag-over");
           overlay.classList.remove("on");
           return;
@@ -700,7 +740,7 @@ class App {
         }
 
         // Se o modal de registro está aberto: inclui TODOS os arquivos arrastados no formulário
-        if (this.recordModal.overlay.style.display === "flex") {
+        if (this.formularioAberto()) {
           draggingValidFiles = false;
           const files = ok(e.payload?.paths);
           if (!files.length) return showToast("Arraste um PDF ou imagem", "info", 2500);
@@ -743,33 +783,71 @@ class App {
     this.view = view;
     this.isSubpastasView = view === "subpastas";
     const isRecords = view === "records";
-    if (this.homeContainer) this.homeContainer.style.display = view === "home" ? "flex" : "none";
-    this.tableContainer.style.display = isRecords ? "flex" : "none";
-    this.subfoldersContainer.style.display = view === "subpastas" ? "flex" : "none";
-    this.chartsContainer.style.display = view === "graficos" ? "block" : "none";
-    this.settingsContainer.style.display = view === "configuracoes" ? "flex" : "none";
-    this.toolsContainer.style.display = view === "ferramentas" ? "block" : "none";
-    this.aboutContainer.style.display = view === "sobre" ? "block" : "none";
-    // transição suave entre telas
-    const shown = { home: this.homeContainer, records: this.tableContainer, subpastas: this.subfoldersContainer, graficos: this.chartsContainer, configuracoes: this.settingsContainer, ferramentas: this.toolsContainer, sobre: this.aboutContainer }[view];
-    if (shown) {
-      shown.classList.remove("view-enter");
-      void shown.offsetWidth;
-      shown.classList.add("view-enter");
-    }
-    const hasRecordsUI = isRecords;
-    if (this.topbarCenter) this.topbarCenter.style.visibility = hasRecordsUI ? "visible" : "hidden";
-    this.btnNewRecord.style.display = hasRecordsUI || view === "subpastas" ? "" : "none";
-    document.querySelectorAll(".nav-item").forEach((el) => {
+    const telas = {
+      home: [this.homeContainer, "flex"],
+      records: [this.tableContainer, "flex"],
+      subpastas: [this.subfoldersContainer, "flex"],
+      graficos: [this.chartsContainer, "block"],
+      configuracoes: [this.settingsContainer, "flex"],
+      ferramentas: [this.toolsContainer, "block"],
+    };
+    for (const [id, [el, display]] of Object.entries(telas)) el.style.display = id === view ? display : "none";
+    document.body.dataset.view = view;
+    this.btnNewRecord.style.display = isRecords || view === "subpastas" ? "" : "none";
+    // um botão primário por tela: onde se cadastra, o relatório é secundário
+    const report = document.getElementById("btn-report");
+    report.classList.toggle("btn-primary", view === "home");
+    report.classList.toggle("btn-secondary", view !== "home");
+    document.querySelectorAll(".sidebar .nav-item").forEach((el) => {
       const c = el.dataset.category;
-      el.classList.toggle("active", isRecords ? c === this.currentCategory : c === view);
+      const ativo = isRecords ? c === this.currentCategory : c === view;
+      el.classList.toggle("active", ativo);
+      el.firstElementChild.toggleAttribute("aria-current", ativo);
     });
+    const aba = { home: "home", ferramentas: "ferramentas", records: "curriculo" }[view] || "mais";
+    document.querySelectorAll("#barra-inferior button").forEach((b) => {
+      b.classList.toggle("active", (b.dataset.ir || b.dataset.folha) === aba);
+    });
+  }
+
+  /** Guarda a tela no endereço, para voltar pelo navegador e recarregar no mesmo lugar. */
+  marcarRota(rota) {
+    if (this._abrindoRota || location.hash === `#${rota}`) return;
+    const primeira = !location.hash && rota === "home";
+    history[primeira ? "replaceState" : "pushState"](null, "", `#${rota}`);
+  }
+
+  async abrirRota(hash) {
+    const [tela, sub] = decodeURIComponent(String(hash || "").replace(/^#/, "")).split("/");
+    this._abrindoRota = true;
+    try {
+      if (CATEGORY_SCHEMAS[tela]) await this.switchCategory(tela);
+      else if (tela === "graficos") this.showCharts();
+      else if (tela === "configuracoes") this.showSettings();
+      else if (tela === "subpastas") this.switchToSubpastasView();
+      else if (tela === "sobre") this.showAbout();
+      else if (tela === "ferramentas") {
+        if (this.view !== "ferramentas" || !sub) this.showTools();
+        if (sub) await this.toolsView.open(sub);
+      } else {
+        this.homeView.setTab(sub || "overview");
+        if (this.view !== "home" || !this.homeView.registros.length) await this.showHome();
+      }
+    } finally {
+      this._abrindoRota = false;
+    }
+  }
+
+  /** Fila de pendências, começando pelo registro indicado ("categoria:id"). */
+  abrirPendencias(chave = null) {
+    this.showTools();
+    this.toolsView.abrirPendencias(chave);
   }
 
   async showHome() {
     this.setView("home");
-    this.viewTitle.textContent = "Início";
-    this.viewSubtitle.textContent = "Visão geral do currículo, atalhos rápidos e muito mais";
+    this.marcarRota(this.homeView.activeTab === "overview" ? "home" : `home/${this.homeView.activeTab}`);
+    this.viewTitle.textContent = this.homeTitle || "\u00a0";
     await this.homeView.show();
   }
 
@@ -786,33 +864,31 @@ class App {
 
   showCharts() {
     this.setView("graficos");
+    this.marcarRota("graficos");
     this.viewTitle.textContent = "Indicadores";
-    this.viewSubtitle.textContent = "Análise da produção por ano, categoria, tipo e estrato Qualis";
     this.chartsView.show();
   }
 
   showTools() {
     this.setView("ferramentas");
+    this.marcarRota("ferramentas");
     this.viewTitle.textContent = "Ferramentas";
-    this.viewSubtitle.textContent = "Utilidades para formatar, organizar e conferir seus registros e arquivos";
     this.toolsView.show();
   }
 
   showAbout() {
-    this.setView("sobre");
-    this.viewTitle.textContent = "Sobre";
-    this.viewSubtitle.textContent = "Lattes Manager — gestão do currículo e dos comprovantes";
-    this.aboutView.show();
+    this.showSettings();
+    this.settingsView.abrirSecao("__sobre");
   }
 
   /** Categorias criadas pelo usuário: esquema, cor, item no menu lateral e no modal de subpastas. */
   async loadCustomCategories() {
-    let list = [];
-    try {
-      list = (await api.listCustomCategories()) || [];
-    } catch (err) {
-      console.warn("Categorias personalizadas indisponíveis:", err);
-    }
+    const [lista, remoteOv, remoteOrder] = await Promise.all([
+      api.listCustomCategories().catch((err) => console.warn("Categorias personalizadas indisponíveis:", err)),
+      api.getSetting("options.category_overrides").catch(() => null),
+      api.getDropdownOptions("category_order").catch(() => null),
+    ]);
+    const list = lista || [];
     unregisterCustomCategories();
     list.forEach((c, i) => {
       registerCustomCategory(c, i);
@@ -820,7 +896,6 @@ class App {
     });
     let savedOverrides = readSavedCategoryOverrides();
     try {
-      const remoteOv = await api.getSetting("options.category_overrides");
       if (remoteOv !== null && remoteOv !== undefined) {
         const parsed = typeof remoteOv === "string" ? JSON.parse(remoteOv) : remoteOv;
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -831,19 +906,15 @@ class App {
     applyCategoryOverrides(savedOverrides);
 
     let savedOrder = readSavedCategoryOrder();
-    try {
-      const remoteOrder = await api.getDropdownOptions("category_order");
-      if (Array.isArray(remoteOrder) && remoteOrder.length) {
-        const mapped = remoteOrder
-          .map((k) => (k === "x_atuacao" ? "atuacao" : k))
-          .filter((k) => typeof k === "string" && CATEGORY_SCHEMAS[k] && !CATEGORY_SCHEMAS[k]?.legacy);
-        for (const def of DEFAULT_CATEGORY_ORDER) {
-          if (!mapped.includes(def) && CATEGORY_SCHEMAS[def]) mapped.push(def);
-        }
-        savedOrder = mapped;
-        writeSavedCategoryOrder(mapped);
+    if (Array.isArray(remoteOrder) && remoteOrder.length) {
+      savedOrder = remoteOrder
+        .map((k) => (k === "x_atuacao" ? "atuacao" : k))
+        .filter((k) => typeof k === "string" && CATEGORY_SCHEMAS[k] && !CATEGORY_SCHEMAS[k]?.legacy);
+      for (const def of DEFAULT_CATEGORY_ORDER) {
+        if (!savedOrder.includes(def) && CATEGORY_SCHEMAS[def]) savedOrder.push(def);
       }
-    } catch { }
+      writeSavedCategoryOrder(savedOrder);
+    }
     const orderedKeys = applyCategoryOrder(savedOrder);
 
     const ul = document.getElementById("nav-category-list");
@@ -853,7 +924,7 @@ class App {
       li.className = "nav-item";
       li.dataset.category = c.key;
       li.dataset.custom = "1";
-      li.innerHTML = `<button class="nav-link"><span class="nav-icon">${escapeHtml(c.icon || "🗂️")}</span><span class="nav-label">${escapeHtml(c.name)}</span><span class="badge badge-count" id="badge-${escapeHtml(c.key)}">${c.count}</span></button>`;
+      li.innerHTML = `<button type="button" class="nav-link"><span class="nav-icon"></span><span class="nav-label"></span><span class="nav-count" id="badge-${escapeHtml(c.key)}"></span></button>`;
       ul.appendChild(li);
     }
     const itemsByCat = new Map([...ul.children].map((li) => [li.dataset.category, li]));
@@ -862,7 +933,7 @@ class App {
       if (!s) continue;
       const ic = li.querySelector(".nav-icon");
       const lb = li.querySelector(".nav-label");
-      if (ic) ic.textContent = s.icon || "🗂️";
+      if (ic) ic.innerHTML = iconeCategoria(s.icon);
       if (lb) lb.textContent = s.group || s.name || key;
     }
     for (const key of orderedKeys) {
@@ -870,9 +941,8 @@ class App {
       if (li) ul.appendChild(li);
     }
     for (const [key, li] of itemsByCat) {
-      if (CATEGORY_SCHEMAS[key]?.legacy || !orderedKeys.includes(key)) {
-        li.remove();
-      }
+      if (!CATEGORY_SCHEMAS[key] || CATEGORY_SCHEMAS[key].legacy) li.remove();
+      else if (!orderedKeys.includes(key)) ul.appendChild(li); // sem posição escolhida: no fim
     }
     const sel = document.getElementById("subfolder-group-select");
     if (sel) {
@@ -889,7 +959,6 @@ class App {
     else if (this.view === "records" && CATEGORY_SCHEMAS[this.currentCategory]) {
       const cur = CATEGORY_SCHEMAS[this.currentCategory];
       this.viewTitle.textContent = cur.name;
-      this.viewSubtitle.textContent = cur.subtitle || "";
     }
     this.setView(this.view);
     if (this.stats) this.updateSidebarStats(this.stats);
@@ -897,36 +966,49 @@ class App {
 
   showSettings() {
     this.setView("configuracoes");
+    this.marcarRota("configuracoes");
     this.viewTitle.textContent = "Configurações";
-    this.viewSubtitle.textContent = "Aparência, pasta de dados e opções dos campos de cada categoria";
     this.settingsView.setData(this.mappings, this.qualis, this.stats);
     this.settingsView.render();
   }
 
   async init() {
-    console.log("Inicializando Lattes Desktop Manager...");
-    if (api.hasTauri()) {
-      this.dbStatusText.textContent = "Tauri IPC Conectado";
-    } else {
-      this.dbStatusText.textContent = "Navegador Web (Mock Ativo)";
+    preencherIcones();
+    const regua = document.createElement("div");
+    regua.style.cssText = "position:absolute;visibility:hidden;width:80px;overflow-y:scroll";
+    document.body.append(regua);
+    document.documentElement.style.setProperty("--sb", `${80 - regua.clientWidth}px`);
+    regua.remove();
+    const rota = location.hash;
+    const naHome = !rota || rota.startsWith("#home");
+    if (naHome) this.homeView.activeTab = rota.split("/")[1] || "overview";
+    // tudo em paralelo: a Home não espera o menu, nem o menu espera a Home
+    const base = Promise.all([this.loadCustomCategories(), this.loadStats(), this.loadMappings(), this.loadQualis()]);
+    if (naHome) await Promise.all([base, this.showHome()]);
+    else {
+      await base;
+      await this.abrirRota(rota);
     }
+    window.addEventListener("popstate", () => this.abrirRota(location.hash));
 
-    await this.loadCustomCategories();
-    await Promise.all([this.loadStats(), this.loadMappings(), this.loadQualis()]);
-    await this.showHome();
-    // cadastro obrigatório na primeira abertura (antes do tour)
-    await cadastro.ensure();
-    this.tour.maybeStartFirstRun();
-    // acabou de ser atualizado? tela de sucesso; senão, procura versão nova alguns segundos
-    // depois de abrir (sem atrasar a inicialização)
-    const atualizado = await updater.checkPostUpdate();
-    if (!atualizado) setTimeout(() => updater.checkOnStartup(), 5000);
+    let tourVisto = "1";
+    try {
+      tourVisto = localStorage.getItem("lattes_tour_seen_v1");
+    } catch { }
+    if (!tourVisto) this.tour.maybeStartFirstRun();
+
+    // com a tela pronta, deixa em cache o que costuma ser aberto em seguida
+    const ocioso = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500));
+    ocioso(() => {
+      import("./components/modal.js");
+      import("./components/tools.js");
+    });
   }
 
   bindEvents() {
     // Home (Sidebar + Marca)
     document.getElementById("nav-home")?.addEventListener("click", () => this.showHome());
-    document.querySelector(".sidebar-header .brand")?.addEventListener("click", () => this.showHome());
+    document.querySelector(".sidebar-header .brand").addEventListener("click", () => this.showHome());
 
     // Category Navigation (Sidebar)
     // delegação: vale também para categorias criadas depois
@@ -943,48 +1025,28 @@ class App {
     document.getElementById("nav-graficos")?.addEventListener("click", () => this.showCharts());
     document.getElementById("nav-configuracoes")?.addEventListener("click", () => this.showSettings());
     document.getElementById("nav-ferramentas")?.addEventListener("click", () => this.showTools());
-    document.getElementById("nav-tour")?.addEventListener("click", () => this.tour.start(0));
-    document.getElementById("nav-sobre")?.addEventListener("click", () => this.showAbout());
     document.getElementById("btn-import-xml")?.addEventListener("click", () => this.xmlImport.open());
     document.getElementById("btn-batch-import")?.addEventListener("click", () => this.batchImport.open());
     document.getElementById("btn-report")?.addEventListener("click", () => this.reportBuilder.open());
     document.getElementById("btn-linker")?.addEventListener("click", () => this.linker.open());
     document.getElementById("btn-preview-comprovantes")?.addEventListener("click", () => this.previewCategoryProofs());
+    let esperaLargura;
+    window.addEventListener("resize", () => {
+      clearTimeout(esperaLargura);
+      esperaLargura = setTimeout(() => this.view === "graficos" && this.chartsView.instancia?.data && this.chartsView.render(), 200);
+    });
     this.setupSidebarToggle();
     const themeBtn = document.getElementById("btn-theme-toggle");
     const syncThemeBtn = () => {
       const dark = document.documentElement.dataset.theme === "dark";
-      themeBtn.querySelector(".ti").textContent = dark ? "☀️" : "🌙";
+      themeBtn.querySelector(".ti").innerHTML = icone(dark ? "sun" : "moon");
       themeBtn.querySelector(".tl").textContent = dark ? "Tema claro" : "Tema escuro";
     };
     syncThemeBtn();
     themeBtn.addEventListener("click", () => {
-      document.documentElement.classList.add("theme-anim");
       applyTheme({ mode: document.documentElement.dataset.theme === "dark" ? "light" : "dark" });
-      setTimeout(() => document.documentElement.classList.remove("theme-anim"), 400);
       syncThemeBtn();
       if (this.view === "configuracoes") this.settingsView.render();
-    });
-
-    // Search Input
-    this.inputSearch.addEventListener("input", (e) => {
-      const val = e.target.value;
-      this.btnClearSearch.style.display = val ? "block" : "none";
-      clearTimeout(this.searchDebounceTimer);
-      this.searchDebounceTimer = setTimeout(() => {
-        this.filterBar.setSearch(val, { triggerSearch: true });
-        this.filterBar.render();
-        this.renderTable();
-      }, 150);
-    });
-
-    this.btnClearSearch.addEventListener("click", () => {
-      clearTimeout(this.searchDebounceTimer);
-      this.inputSearch.value = "";
-      this.btnClearSearch.style.display = "none";
-      this.filterBar.setSearch("", { triggerSearch: true });
-      this.filterBar.render();
-      this.renderTable();
     });
 
     // Filtro de comprovante (com/sem)
@@ -996,24 +1058,13 @@ class App {
       })
     );
 
-    // Filtro de link (DOI ou URL), independente do comprovante
-    this.segLink.querySelectorAll("[data-link]").forEach((b) =>
-      b.addEventListener("click", () => {
-        this.filterBar.link = b.dataset.link;
-        this.filterBar.render();
-        this.renderTable();
-      })
-    );
-
-    // Menu Importar
-    const menuBtn = document.getElementById("btn-import-menu");
-    const menu = document.getElementById("import-menu");
-    menuBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      menu.classList.toggle("open");
+    this.ligarMenu("btn-import-menu", "import-menu");
+    this.ligarMenu("btn-acoes-tabela", "acoes-tabela");
+    this.ligarFolha();
+    document.getElementById("btn-mais-categorias").addEventListener("click", () => {
+      this.mostrarVazias = !this.mostrarVazias;
+      this.agruparVazias();
     });
-    document.addEventListener("click", () => menu.classList.remove("open"));
-    menu.addEventListener("click", () => menu.classList.remove("open"));
 
     // Novo a partir de PDF (menu Importar)
     document.getElementById("btn-new-from-pdf")?.addEventListener("click", async () => {
@@ -1038,8 +1089,9 @@ class App {
         if (this.view !== "records") {
           await this.switchCategory(this.currentCategory || "producoes");
         }
-        this.inputSearch.focus();
-        this.inputSearch.select();
+        const busca = document.querySelector("#filter-bar .fb-search-input");
+        busca?.focus();
+        busca?.select();
       } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
         e.preventDefault();
         this.toggleSidebar();
@@ -1080,7 +1132,7 @@ class App {
     this.btnConfirmDelete.addEventListener("click", () => this.handleConfirmDelete());
   }
 
-  syncProfileMode(mode = this.profilePanel?.mode || "both") {
+  syncProfileMode(mode = this.profilePanel.instancia?.mode || "both") {
     const isDadosGerais = this.view === "records" && this.currentCategory === "dadosgerais";
     this.tableContainer.classList.remove("pf-mode-both", "pf-mode-records", "pf-mode-profile");
     if (isDadosGerais) {
@@ -1101,23 +1153,23 @@ class App {
     const isDadosGerais = category === "dadosgerais";
     this.currentCategory = category;
     this.setView("records");
+    this.marcarRota(category);
     this.tableContainer.classList.remove("profile-only");
     this.tableContainer.classList.toggle("with-profile", isDadosGerais);
-    this.btnNewRecord.innerHTML = `<span>+</span> Novo Registro`;
+    this.btnNewRecord.querySelector(".lbl").textContent = "Novo registro";
     const addDoi = document.getElementById("btn-add-doi");
     if (addDoi) addDoi.style.display = category === "producoes" ? "" : "none";
 
     const schema = CATEGORY_SCHEMAS[category];
     if (schema) {
       this.viewTitle.textContent = schema.name;
-      this.viewSubtitle.textContent = schema.subtitle;
     }
     if (isDadosGerais) {
       await this.profilePanel.show();
-      this.syncProfileMode(this.profilePanel.mode);
+      this.syncProfileMode(this.profilePanel.instancia.mode);
       this.tableContainer.scrollTop = 0;
     } else {
-      this.profilePanel.hide();
+      this.profilePanel.instancia?.hide();
       this.syncProfileMode("both");
     }
     await this.loadRecords();
@@ -1125,10 +1177,10 @@ class App {
 
   switchToSubpastasView() {
     this.setView("subpastas");
-    this.btnNewRecord.innerHTML = `<span>+</span> Nova Subpasta`;
+    this.marcarRota("subpastas");
+    this.btnNewRecord.querySelector(".lbl").textContent = "Nova subpasta";
 
-    this.viewTitle.textContent = "Gerenciamento de Subpastas";
-    this.viewSubtitle.textContent = "Visualize e configure as pastas de destino para armazenamento dos comprovantes";
+    this.viewTitle.textContent = "Subpastas";
 
     this.subfoldersView.setMappings(this.mappings);
   }
@@ -1222,11 +1274,6 @@ class App {
   renderTable() {
     this.records = this.filterBar.filtered();
     this.segComp.querySelectorAll("[data-comp]").forEach((b) => b.classList.toggle("on", b.dataset.comp === this.filterBar.comp));
-    this.segLink.querySelectorAll("[data-link]").forEach((b) => b.classList.toggle("on", b.dataset.link === this.filterBar.link));
-    if (!this.filterBar.search && this.inputSearch.value) {
-      this.inputSearch.value = "";
-      this.btnClearSearch.style.display = "none";
-    }
     this.tableView.render(this.currentCategory, this.records, this.allRecords.length);
   }
 
@@ -1234,13 +1281,8 @@ class App {
     try {
       this.mappings = await api.getSubfolderMappings();
       await this.seedDadosGeraisMappings();
-      this.recordModal.setMappings(this.mappings);
-      this.subfoldersView.setMappings(this.mappings);
-
-      const badgeSubfolders = document.getElementById("badge-subfolders");
-      if (badgeSubfolders) {
-        badgeSubfolders.textContent = String(this.mappings.length);
-      }
+      this.recordModal.instancia?.setMappings(this.mappings);
+      this.subfoldersView.instancia?.setMappings(this.mappings);
     } catch (err) {
       console.error("Falha ao carregar mapeamentos:", err);
     }
@@ -1315,40 +1357,101 @@ class App {
   }
 
   updateSidebarStats(stats) {
-    if (!stats) return;
-    const counts = stats.counts_by_category || {};
-    const withFileMap = stats.with_file_by_category;
-    const hasCoverageMap = Boolean(withFileMap && typeof withFileMap === "object");
+    const counts = stats?.counts_by_category || {};
+    document.querySelectorAll("#nav-category-list .nav-item").forEach((li) => {
+      const n = Number(counts[li.dataset.category] || 0);
+      li.classList.toggle("vazia", n === 0);
+      li.querySelector(".nav-count").textContent = n || "";
+    });
+    this.agruparVazias();
+  }
 
-    document.querySelectorAll("#nav-category-list .nav-item[data-category]").forEach((navItem) => {
-      const cat = navItem.dataset.category;
-      const badge = document.getElementById(`badge-${cat}`);
-      if (!badge) return;
+  /** Categorias sem registro ficam recolhidas no fim da lista. */
+  agruparVazias() {
+    const ul = document.getElementById("nav-category-list");
+    const vazias = [...ul.querySelectorAll(".vazia")];
+    const cheias = ul.children.length - vazias.length;
+    const agrupar = cheias > 0 && vazias.length > 0;
+    ul.append(...vazias);
+    ul.classList.toggle("recolher-vazias", agrupar && !this.mostrarVazias);
+    const btn = document.getElementById("btn-mais-categorias");
+    btn.hidden = !agrupar;
+    btn.setAttribute("aria-expanded", String(Boolean(this.mostrarVazias)));
+    btn.querySelector(".nav-label").textContent = this.mostrarVazias ? "Ocultar vazias" : "Categorias vazias";
+    btn.querySelector(".nav-count").textContent = this.mostrarVazias ? "" : vazias.length;
+  }
 
-      const total = Number(counts[cat] ?? badge.textContent ?? 0);
-      const rawWithFile = hasCoverageMap ? withFileMap[cat] : undefined;
-      const hasCatCoverage = rawWithFile != null && Number.isFinite(Number(rawWithFile));
-      const withFile = hasCatCoverage ? Math.max(0, Math.min(total, Number(rawWithFile))) : 0;
+  /** Botão que abre um menu suspenso; fecha ao escolher, clicar fora ou com Esc. */
+  ligarMenu(idBotao, idMenu) {
+    const btn = document.getElementById(idBotao);
+    const menu = document.getElementById(idMenu);
+    const abrir = (v) => {
+      menu.classList.toggle("open", v);
+      btn.setAttribute("aria-expanded", String(v));
+    };
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      document.querySelectorAll(".menu-pop.open").forEach((m) => m !== menu && m.classList.remove("open"));
+      abrir(!menu.classList.contains("open"));
+    });
+    document.addEventListener("click", () => abrir(false));
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || !menu.classList.contains("open")) return;
+      abrir(false);
+      btn.focus();
+    });
+  }
 
-      badge.classList.remove("badge-complete", "badge-partial");
-      badge.closest(".nav-link")?.querySelector(".nav-coverage")?.remove();
-      badge.textContent = String(total);
-
-      if (hasCatCoverage && total > 0) {
-        const pct = Math.round((withFile / total) * 100);
-        const tip = `${withFile} de ${total} com comprovante (${pct}%)`;
-        badge.title = tip;
-        navItem.title = tip;
-      } else {
-        badge.removeAttribute("title");
-        navItem.removeAttribute("title");
+  /** Celular: barra inferior e a folha que ela abre (categorias, adicionar, mais). */
+  ligarFolha() {
+    const folha = document.getElementById("folha");
+    const item = (ico, texto, attr, extra = "") =>
+      `<button type="button" class="folha-item" ${attr}>${ico}<span>${escapeHtml(texto)}</span>${extra}</button>`;
+    const doMenu = (seletor) =>
+      [...document.querySelectorAll(seletor)]
+        .map((li) => item(li.querySelector(".nav-icon").innerHTML, li.querySelector(".nav-label").textContent, `data-nav="${escapeHtml(li.dataset.category)}"`, `<b>${li.querySelector(".nav-count")?.textContent || ""}</b>`))
+        .join("");
+    const conteudo = {
+      curriculo: () => {
+        const cheias = doMenu("#nav-category-list .nav-item:not(.vazia)");
+        const vazias = doMenu("#nav-category-list .nav-item.vazia");
+        return `<h2>Currículo</h2>${cheias}${vazias && cheias ? `<details><summary>Categorias vazias</summary>${vazias}</details>` : vazias}`;
+      },
+      adicionar: () => {
+        const cat = this.view === "records" ? this.currentCategory : "producoes";
+        return `<h2>Adicionar</h2>
+          ${item(icone("plus"), `Novo registro em ${CATEGORY_SCHEMAS[cat].group || CATEGORY_SCHEMAS[cat].name}`, `data-novo="${cat}"`)}
+          ${item(icone("doc"), "A partir de um arquivo", 'data-botao="btn-new-from-pdf"')}
+          ${item(icone("folder"), "Vários arquivos", 'data-botao="btn-batch-import"')}
+          ${item(icone("link"), "Por DOI", 'data-botao="btn-new-from-doi"')}
+          ${item(icone("download"), "XML do Lattes", 'data-botao="btn-import-xml"')}`;
+      },
+      mais: () => {
+        const escuro = document.documentElement.dataset.theme === "dark";
+        return `<h2>Mais</h2>
+          ${item(icone("doc"), "Gerar comprovantes", 'data-botao="btn-report"')}
+          ${doMenu('#nav-gestao .nav-item:not([data-category="ferramentas"])')}
+          ${doMenu("#nav-rodape .nav-item")}
+          ${item(icone(escuro ? "sun" : "moon"), escuro ? "Tema claro" : "Tema escuro", 'data-botao="btn-theme-toggle"')}`;
+      },
+    };
+    document.getElementById("barra-inferior").addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (b?.dataset.ir) document.getElementById(`nav-${b.dataset.ir}`).click();
+      else if (b) {
+        folha.innerHTML = conteudo[b.dataset.folha]();
+        folha.showModal();
       }
     });
-
-    const badgeSubfolders = document.getElementById("badge-subfolders");
-    if (badgeSubfolders && stats.total_mappings != null) {
-      badgeSubfolders.textContent = String(stats.total_mappings);
-    }
+    folha.addEventListener("click", (e) => {
+      if (e.target === folha) return folha.close(); // toque fora
+      const b = e.target.closest("button");
+      if (!b) return;
+      folha.close();
+      if (b.dataset.nav) document.querySelector(`.sidebar .nav-item[data-category="${b.dataset.nav}"] .nav-link`).click();
+      else if (b.dataset.novo) this.homeView.cb.onCreateInCategory(b.dataset.novo);
+      else document.getElementById(b.dataset.botao).click();
+    });
   }
 
   ensureBatchEditModal() {
@@ -1360,7 +1463,7 @@ class App {
     overlay.innerHTML = `
       <div class="modal-dialog batch-modal-dialog">
         <header class="modal-header">
-          <h3 class="modal-title" id="batch-edit-modal-title">Alterar Registros em Lote</h3>
+          <h3 class="modal-title" id="batch-edit-modal-title">Alterar em lote</h3>
           <button type="button" class="btn-close-modal" data-batch-close>&times;</button>
         </header>
         <form id="batch-edit-form" class="modal-form">
@@ -1370,7 +1473,7 @@ class App {
           </div>
           <footer class="modal-footer">
             <button type="button" class="btn btn-secondary" data-batch-close>Cancelar</button>
-            <button type="submit" class="btn btn-primary" id="btn-confirm-batch-edit">Aplicar Alterações</button>
+            <button type="submit" class="btn btn-primary" id="btn-confirm-batch-edit">Aplicar</button>
           </footer>
         </form>
       </div>
@@ -1394,12 +1497,13 @@ class App {
     return this._batchEditModal;
   }
 
-  openProofPickerFor(records) {
+  async openProofPickerFor(records) {
     if (!records?.length) return;
+    const { ProofPickerModal } = await import("./components/proofPicker.js");
     new ProofPickerModal({
       currentCategory: this.currentCategory,
       records,
-      previewer: this.previewer,
+      previewer: await this.previewer.obter(),
       onSelect: () => {
         this.loadRecords();
         this.loadStats();
@@ -1407,23 +1511,24 @@ class App {
     }).open();
   }
 
-  openCreateRecordWithData(category, initialData = {}, onSaved = null) {
+  async openCreateRecordWithData(category, initialData = {}, onSaved = null) {
+    const modal = await this.recordModal.obter();
     if (onSaved) {
-      const origOnSaved = this.recordModal.onSaved;
-      this.recordModal.onSaved = async () => {
-        this.recordModal.onSaved = origOnSaved;
+      const origOnSaved = modal.onSaved;
+      modal.onSaved = async () => {
+        modal.onSaved = origOnSaved;
         if (typeof origOnSaved === "function") await origOnSaved();
         onSaved();
       };
     }
-    this.recordModal.openCreateWithData(category, initialData, this.mappings);
+    modal.openCreateWithData(category, initialData, this.mappings);
   }
 
   async bulkDuplicateRecords(records) {
     if (!records?.length) return;
     const cat = this.currentCategory;
     const count = records.length;
-    if (!window.confirm(`Deseja duplicar ${count} registro(s) selecionado(s) em ${cat}?`)) return;
+    if (!window.confirm(`Duplicar ${count} registro(s)?`)) return;
     try {
       this.tableView.setBulkBusy(true, `Duplicando ${count} registro(s)...`);
       for (const rec of records) {
@@ -1450,11 +1555,11 @@ class App {
 
     const titleEl = modal.overlay.querySelector("#batch-edit-modal-title");
     if (titleEl) {
-      titleEl.textContent = `Alterar Registros em Lote — ${schema.name || cat}`;
+      titleEl.textContent = `Alterar em lote: ${schema.name || cat}`;
     }
 
     const hintEl = modal.overlay.querySelector("#batch-edit-hint");
-    hintEl.textContent = `Aplicando alteração em ${records.length} registro(s). Preencha apenas os campos que deseja alterar; campos deixados em branco manterão seus valores individuais inalterados.`;
+    hintEl.textContent = `${records.length === 1 ? "1 registro" : `${records.length} registros`}. Campos em branco não mudam.`;
 
     const groupMappings = getCategoryMappings(cat, this.mappings || []);
     const fieldsEl = modal.overlay.querySelector("#batch-edit-fields");
@@ -1619,7 +1724,7 @@ class App {
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.textContent = "Aplicar Alterações";
+        btn.textContent = "Aplicar";
       }
     }
   }
@@ -1684,7 +1789,7 @@ class App {
     const parts = [`${downloaded} PDF(s) baixado(s)`];
     if (notFound) parts.push(`${notFound} sem acesso aberto`);
     if (failed) parts.push(`${failed} erro(s)`);
-    showToast(parts.join(" • "), downloaded > 0 ? "success" : "info", 4500);
+    showToast(parts.join(", "), downloaded > 0 ? "success" : "info", 4500);
   }
 
   openDeleteConfirm(record) {
@@ -1692,7 +1797,7 @@ class App {
     this.pendingDeleteRecords = null;
     const desc = record.titulo || record.descricao || record.disciplina || `Registro #${record.id}`;
     this.deleteModalMessage.textContent = `Tem certeza que deseja excluir '${desc}' (ID: ${record.id})?`;
-    this.btnConfirmDelete.textContent = "Excluir Registro";
+    this.btnConfirmDelete.textContent = "Excluir";
 
     if (this.deleteFileOptionLabel) {
       this.deleteFileOptionLabel.textContent = "Excluir também o arquivo comprovante do disco";
@@ -1727,9 +1832,8 @@ class App {
       document.body.classList.toggle("sidebar-collapsed", recolhido);
       const btn = document.getElementById("btn-sidebar-toggle");
       if (btn) {
-        btn.querySelector(".ti").textContent = recolhido ? "»" : "«";
-        btn.querySelector(".tl").textContent = recolhido ? "Expandir menu" : "Recolher menu";
-        btn.title = `${recolhido ? "Expandir o menu" : "Recolher o menu, deixando só os ícones"} (Ctrl+B)`;
+        btn.title = `${recolhido ? "Manter o menu aberto" : "Recolher o menu"} (Ctrl+B)`;
+        btn.setAttribute("aria-label", btn.title);
       }
     };
     this.toggleSidebar = () => {
@@ -1743,29 +1847,24 @@ class App {
       }
       aplicar();
     };
-    document.getElementById("btn-sidebar-toggle")?.addEventListener("click", () => this.toggleSidebar());
+    const menu = document.querySelector(".sidebar");
+    document.getElementById("btn-sidebar-toggle").addEventListener("click", () => {
+      menu.classList.remove("aberto");
+      this.toggleSidebar();
+    });
     window.addEventListener("resize", () => {
       if (!ler()) aplicar();
     });
-    // com o menu recolhido, o nome (e a contagem) aparecem ao passar o mouse
-    document.querySelector(".sidebar")?.addEventListener("mouseover", (e) => {
-      const link = e.target.closest(".nav-link, .theme-toggle");
-      if (!link || link.id === "btn-sidebar-toggle") return;
-      if (!document.body.classList.contains("sidebar-collapsed")) {
-        if (link.dataset.autoTitle) {
-          link.removeAttribute("title");
-          delete link.dataset.autoTitle;
-        }
-        return;
-      }
-      if (link.title && !link.dataset.autoTitle) return;
-      const nome = (link.querySelector(".nav-label, .tl")?.textContent || "").trim();
-      const n = (link.querySelector(".badge")?.textContent || "").trim();
-      if (nome) {
-        link.title = n ? `${nome} (${n})` : nome;
-        link.dataset.autoTitle = "1";
-      }
-    });
+    // recolhido, o menu abre por cima da tela com o mouse ou o foco do teclado
+    let espera;
+    const abrir = (sim, ms) => {
+      clearTimeout(espera);
+      espera = setTimeout(() => menu.classList.toggle("aberto", sim), ms);
+    };
+    menu.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && abrir(true, 120));
+    menu.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && abrir(false, 200));
+    menu.addEventListener("focusin", (e) => e.target.matches(":focus-visible") && abrir(true, 0));
+    menu.addEventListener("focusout", (e) => !menu.contains(e.relatedTarget) && !menu.matches(":hover") && abrir(false, 0));
     aplicar();
   }
 
@@ -1775,7 +1874,7 @@ class App {
     const nArq = records.reduce((s, r) => s + Math.max(r.path ? 1 : 0, (r.attachments || []).length), 0);
     const ok = window.confirm(
       `Desvincular os comprovantes de ${records.length} registro(s) (${nArq} arquivo(s))?\n\n` +
-      "Os registros continuam no banco e os arquivos continuam na pasta — só o vínculo é removido. " +
+      "Os registros continuam no banco e os arquivos continuam na pasta. Só o vínculo é removido. " +
       "Depois, os arquivos aparecem como órfãos em Ferramentas › Verificar arquivos, onde podem ser revinculados ou apagados."
     );
     if (!ok) return;
@@ -1850,7 +1949,7 @@ class App {
         showToast(`Erro ao excluir selecionados: ${err}`, "error");
       } finally {
         this.btnConfirmDelete.disabled = false;
-        this.btnConfirmDelete.textContent = "Excluir Registro";
+        this.btnConfirmDelete.textContent = "Excluir";
       }
       return;
     }
@@ -1878,7 +1977,7 @@ class App {
       showToast(`Erro ao excluir: ${err}`, "error");
     } finally {
       this.btnConfirmDelete.disabled = false;
-      this.btnConfirmDelete.textContent = "Excluir Registro";
+      this.btnConfirmDelete.textContent = "Excluir";
     }
   }
 }

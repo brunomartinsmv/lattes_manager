@@ -4,9 +4,10 @@
 
 import { api } from "../../api.js";
 import { escapeHtml, showToast } from "../../utils.js";
-import { arc } from "../charts.js";
+import { arc } from "../../paleta.js";
 import { attachTip, hideTip } from "./chartTip.js";
 import { buildGraph, layout, renderNetwork, graphml, palette, COMMUNITY_COLORS } from "./biblioNetwork.js";
+import { icone } from "../../icons.js";
 
 const TOOL_ID = "bibliometria";
 /** Produções com mais autores que isso não geram ligações na rede (hiperautoria). */
@@ -15,7 +16,7 @@ const PAGE = 200;
 
 const fmt = (n) => Number(n || 0).toLocaleString("pt-BR");
 const fmt1 = (n) => Number(n || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
-const pct = (n, t) => (t ? `${fmt1((n / t) * 100)}%` : "—");
+const pct = (n, t) => (t ? `${fmt1((n / t) * 100)}%` : "");
 const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const tipoDe = (p) => p.tipo || "Sem tipo";
 
@@ -107,13 +108,6 @@ function analyze(data, f) {
 
 // ---------------- gráficos (SVG) ----------------
 
-function niceMax(v) {
-  if (v <= 0) return 1;
-  const p = Math.pow(10, Math.floor(Math.log10(v)));
-  const m = v / p;
-  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
-}
-
 /** Barra com o topo arredondado (4px) e base reta na linha zero. */
 function barPath(x, y, w, h) {
   const r = Math.min(4, w / 2, h);
@@ -124,13 +118,16 @@ function barPath(x, y, w, h) {
 function vbars(items, { color = "var(--bb-1)", empty = "Sem dados no período" } = {}) {
   if (!items.length || items.every((i) => !i.value)) return `<div class="chart-empty">${empty}</div>`;
   const Wc = 560, Hc = 220, P = { l: 34, r: 8, t: 12, b: 26 };
-  const max = niceMax(Math.max(...items.map((i) => i.value)));
+  const maior = Math.max(...items.map((i) => i.value));
+  const passo = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000].find((p) => maior / p <= 5) || Math.ceil(maior / 5);
+  const marcas = Math.ceil(maior / passo);
+  const max = passo * marcas;
   const iw = (Wc - P.l - P.r) / items.length;
   const bw = Math.max(2, Math.min(36, iw - 2));
   const y = (v) => P.t + (Hc - P.t - P.b) * (1 - v / max);
   let s = "";
-  for (let g = 0; g <= 4; g++) {
-    const v = (max / 4) * g;
+  for (let g = 0; g <= marcas; g++) {
+    const v = passo * g;
     s += `<line x1="${P.l}" x2="${Wc - P.r}" y1="${y(v)}" y2="${y(v)}" class="bb-grid"/><text x="${P.l - 6}" y="${y(v) + 4}" text-anchor="end" class="ax">${fmt1(v)}</text>`;
   }
   const step = Math.ceil(items.length / 14);
@@ -152,7 +149,7 @@ function donut(parts, centro, unidade) {
   const vis = parts.filter((p) => p.value);
   vis.forEach((p, i) => {
     const a1 = a0 + (p.value / tot) * Math.PI * 2;
-    s += `<path class="slice" style="--d:${i * 60}ms" d="${arc(cx, cy, R, r, a0, a1 - (vis.length > 1 ? 0.012 : 0))}" fill="${p.color}" data-tip="<b>${escapeHtml(p.label)}</b><br>${fmt(p.value)} ${unidade} · ${pct(p.value, tot)}"/>`;
+    s += `<path class="slice" style="--d:${i * 60}ms" d="${arc(cx, cy, R, r, a0, a1 - (vis.length > 1 ? Math.min(0.012, (a1 - a0) * 0.3) : 0))}" fill="${p.color}" data-tip="<b>${escapeHtml(p.label)}</b><br>${fmt(p.value)} ${unidade}, ${pct(p.value, tot)}"/>`;
     a0 = a1;
   });
   s += `<text x="${cx}" y="${cy - 4}" text-anchor="middle" class="donut-n">${escapeHtml(centro)}</text><text x="${cx}" y="${cy + 16}" text-anchor="middle" class="ax">${escapeHtml(unidade)}</text>`;
@@ -184,7 +181,7 @@ function heatmap(rows, anos) {
     anos.forEach((a, j) => {
       const v = r.porAno.get(a) || 0;
       const op = v ? 0.18 + 0.82 * (v / max) : 0;
-      s += `<rect x="${L + cw * j + 1}" y="${T + ch * i + 1}" width="${cw - 2}" height="${ch - 2}" rx="3" fill="${v ? "var(--bb-1)" : "var(--surface-3, rgba(127,127,127,.12))"}" fill-opacity="${v ? op.toFixed(2) : 1}" data-tip="<b>${escapeHtml(r.nome)}</b><br>${a}: ${fmt(v)} produção(ões)"/>`;
+      s += `<rect x="${L + cw * j + 1}" y="${T + ch * i + 1}" width="${cw - 2}" height="${ch - 2}" rx="3" fill="${v ? "var(--bb-1)" : "var(--surface-3)"}" fill-opacity="${v ? op.toFixed(2) : 1}" data-tip="<b>${escapeHtml(r.nome)}</b><br>${a}: ${fmt(v)} ${v === 1 ? "produção" : "produções"}"/>`;
     });
   });
   const step = Math.ceil(anos.length / 16);
@@ -214,18 +211,18 @@ function renderVisao(an) {
   const anos = an.anos;
   const mediaAno = anos.map((a) => {
     const r = an.porAno.get(a);
-    return { label: a, value: r.autores / r.prods, tip: `<b>${a}</b><br>${fmt1(r.autores / r.prods)} autores por produção<br>${fmt(r.prods)} produção(ões)` };
+    return { label: a, value: r.autores / r.prods, tip: `<b>${a}</b><br>${fmt1(r.autores / r.prods)} autores por produção<br>${fmt(r.prods)} ${r.prods === 1 ? "produção" : "produções"}` };
   });
   let acum = 0;
   const novos = anos.map((a) => {
     const v = an.novos.get(a) || 0;
     acum += v;
-    return { label: a, value: v, tip: `<b>${a}</b><br>${fmt(v)} novo(s) coautor(es)<br>${fmt(acum)} no total até ${a}` };
+    return { label: a, value: v, tip: `<b>${a}</b><br>${fmt(v)} ${v === 1 ? "novo coautor" : "novos coautores"}<br>${fmt(acum)} no total até ${a}` };
   });
   const hist = [];
   for (let k = 1; k <= 11; k++) {
     const v = an.hist.get(k) || 0;
-    hist.push({ label: k === 11 ? "11+" : k, value: v, tip: `<b>${k === 11 ? "11 ou mais" : k} autor${k === 1 ? "" : "es"}</b><br>${fmt(v)} produção(ões) · ${pct(v, n)}` });
+    hist.push({ label: k === 11 ? "11+" : k, value: v, tip: `<b>${k === 11 ? "11 ou mais" : k} autor${k === 1 ? "" : "es"}</b><br>${fmt(v)} ${v === 1 ? "produção" : "produções"}, ${pct(v, n)}` });
   }
   const top = [...an.coautores].sort((a, b) => b.n - a.n || a.nome.localeCompare(b.nome, "pt-BR")).slice(0, 15);
   const topItems = top.map((s) => ({
@@ -233,7 +230,7 @@ function renderVisao(an) {
     label: s.nome,
     value: s.n,
     color: s.orientado ? "var(--bb-2)" : "var(--bb-1)",
-    tip: `<b>${escapeHtml(s.nome)}</b><br>${fmt(s.n)} produção(ões) juntos${s.anoMin != null ? `<br>${s.anoMin === s.anoMax ? s.anoMin : `${s.anoMin}–${s.anoMax}`}` : ""}${s.orientado ? `<br>🎓 ${escapeHtml(s.orientado.niveis.join(", "))}` : ""}<br><small>Clique para ver as produções</small>`,
+    tip: `<b>${escapeHtml(s.nome)}</b><br>${fmt(s.n)} ${s.n === 1 ? "produção" : "produções"} em conjunto${s.anoMin != null ? `<br>${s.anoMin === s.anoMax ? s.anoMin : `${s.anoMin}–${s.anoMax}`}` : ""}${s.orientado ? `<br>${escapeHtml(s.orientado.niveis.join(", "))}` : ""}<br><small>Clique para ver as produções</small>`,
   }));
   const heatRows = top.slice(0, 10).map((s) => {
     const m = new Map();
@@ -248,8 +245,8 @@ function renderVisao(an) {
       ${tile(fmt(co), "coautores distintos")}
       ${tile(fmt1(an.media), "autores por produção (média)", `mediana ${fmt(an.mediana)}`)}
       ${tile(pct(emCoautoria, n), "em coautoria")}
-      ${tile(pct(pos.primeiro, comEu), "como primeiro autor", `${fmt(pos.primeiro)} produção(ões)`)}
-      ${tile(pct(pos.ultimo, comEu), "como último autor", `${fmt(pos.ultimo)} produção(ões)`)}
+      ${tile(pct(pos.primeiro, comEu), "como primeiro autor", `${fmt(pos.primeiro)} ${pos.primeiro === 1 ? "produção" : "produções"}`)}
+      ${tile(pct(pos.ultimo, comEu), "como último autor", `${fmt(pos.ultimo)} ${pos.ultimo === 1 ? "produção" : "produções"}`)}
       ${tile(fmt(orientados), "coautores que são orientados", `${pct(an.comOrientado, n)} das produções`)}
     </div>
     <div class="bb-grid2">
@@ -304,19 +301,19 @@ function renderCoautores(st, an) {
           <option value="parceiros" ${c.sort === "parceiros" ? "selected" : ""}>Mais coautores próprios</option>
           <option value="nome" ${c.sort === "nome" ? "selected" : ""}>Nome</option>
         </select>
-        <button type="button" class="btn btn-primary btn-sm" id="bb-merge" ${sel.size >= 2 ? "" : "disabled"} title="Marque dois ou mais nomes que são a mesma pessoa">🔗 Mesclar ${sel.size >= 2 ? fmt(sel.size) : ""}</button>
+        <button type="button" class="btn btn-primary btn-sm" id="bb-merge" ${sel.size >= 2 ? "" : "disabled"} title="Marque dois ou mais nomes que são a mesma pessoa">Mesclar ${sel.size >= 2 ? fmt(sel.size) : ""}</button>
       </div>
     </div>
-    <p class="ql-note">Nomes diferentes da mesma pessoa ("SILVA, J. A." e "João Alberto Silva") são juntados automaticamente pelo sobrenome, prenomes e ID Lattes. Se sobrar alguma duplicata, marque os nomes e clique em <b>Mesclar</b>; a mescla fica gravada no banco.</p>
-    ${mesclas.length ? `<details class="bb-mesclas"><summary>${fmt(mesclas.length)} mescla(s) manual(is)</summary><ul>${mesclas.map((m) => `<li>${escapeHtml(m.nome)} → <b>${escapeHtml(m.nome_destino)}</b> <button type="button" class="btn btn-secondary btn-sm" data-unmerge="${escapeHtml(m.chave)}">Desfazer</button></li>`).join("")}</ul></details>` : ""}
-    <div class="ql-cat-count">${fmt(rows.length)} autor(es)</div>
+    <p class="ql-note">Variações do mesmo nome são agrupadas automaticamente. Se restar duplicata, marque os nomes e clique em <b>Mesclar</b>.</p>
+    ${mesclas.length ? `<details class="bb-mesclas"><summary>${fmt(mesclas.length)} ${mesclas.length === 1 ? "mescla manual" : "mesclas manuais"}</summary><ul>${mesclas.map((m) => `<li>${escapeHtml(m.nome)} para <b>${escapeHtml(m.nome_destino)}</b> <button type="button" class="btn btn-secondary btn-sm" data-unmerge="${escapeHtml(m.chave)}">Desfazer</button></li>`).join("")}</ul></details>` : ""}
+    <div class="ql-cat-count">${fmt(rows.length)} ${rows.length === 1 ? "autor" : "autores"}</div>
     ${shown.length ? `<div class="tl-table"><table class="data-table pd-table bb-table">
       <thead><tr><th aria-label="Selecionar"></th><th>Autor</th><th title="Produções em conjunto no período">Produções</th><th>Período</th><th title="Vezes como primeiro autor">1º autor</th><th title="Coautores dessa pessoa nas suas produções">Coautores</th></tr></thead>
       <tbody>${shown.map((s) => {
         const open = st.open === s.id;
         const badges = [
           s.eu ? `<span class="bb-badge me">você</span>` : "",
-          s.orientado ? `<span class="bb-badge or" title="${escapeHtml(`${s.orientado.aluno} — ${s.orientado.niveis.join(", ")}${s.orientado.confianca === "media" ? " (nome parecido: confira)" : ""}`)}">🎓 ${escapeHtml(s.orientado.niveis[0] || "orientado")}${s.orientado.confianca === "media" ? "?" : ""}</span>` : "",
+          s.orientado ? `<span class="bb-badge or" title="${escapeHtml(`${s.orientado.aluno}, ${s.orientado.niveis.join(", ")}${s.orientado.confianca === "media" ? " (nome parecido: confira)" : ""}`)}">${escapeHtml(s.orientado.niveis[0] || "orientado")}${s.orientado.confianca === "media" ? "?" : ""}</span>` : "",
           s.formas.length > 1 ? `<span class="bb-badge" title="${escapeHtml(s.formas.join("\n"))}">${s.formas.length} formas</span>` : "",
         ].join("");
         const prods = open ? [...s.prods].sort((a, b) => (b.ano ?? 0) - (a.ano ?? 0)) : [];
@@ -324,16 +321,16 @@ function renderCoautores(st, an) {
           <td>${s.eu ? "" : `<input type="checkbox" data-sel="${s.id}" ${sel.has(s.id) ? "checked" : ""} aria-label="Selecionar ${escapeHtml(s.nome)}" />`}</td>
           <td><button type="button" class="bb-name" data-open="${s.id}" aria-expanded="${open}">${escapeHtml(s.nome)}</button> ${badges}</td>
           <td class="ql-n"><b>${fmt(s.n)}</b></td>
-          <td class="mono">${s.anoMin == null ? "—" : s.anoMin === s.anoMax ? s.anoMin : `${s.anoMin}–${s.anoMax}`}</td>
+          <td class="mono">${s.anoMin == null ? "" : s.anoMin === s.anoMax ? s.anoMin : `${s.anoMin}–${s.anoMax}`}</td>
           <td class="ql-n">${fmt(s.primeiro)}</td>
           <td class="ql-n">${fmt(Math.max(0, s.parceiros.size - (an.eu && s.parceiros.has(an.eu.id) ? 1 : 0)))}</td>
         </tr>${open ? `<tr class="bb-detail"><td></td><td colspan="5">
-          ${s.formas.length ? `<div class="pd-meta">Formas do nome: ${s.formas.map((f) => `<span class="mono">${escapeHtml(f)}</span>`).join(" · ")}</div>` : ""}
-          <ul class="bb-prods">${prods.map((p) => `<li><span class="mono">${p.ano ?? "s/ano"}</span> <span class="bb-tipo">${escapeHtml(tipoDe(p))}</span> ${escapeHtml(p.titulo)}${p.journal ? ` <i>— ${escapeHtml(p.journal)}</i>` : ""}</li>`).join("")}</ul>
+          ${s.formas.length ? `<div class="pd-meta">Formas do nome: ${s.formas.map((f) => `<span class="mono">${escapeHtml(f)}</span>`).join(", ")}</div>` : ""}
+          <ul class="bb-prods">${prods.map((p) => `<li><span class="mono">${p.ano ?? "s/ano"}</span> <span class="bb-tipo">${escapeHtml(tipoDe(p))}</span> ${escapeHtml(p.titulo)}${p.journal ? `, <i>${escapeHtml(p.journal)}</i>` : ""}</li>`).join("")}</ul>
         </td></tr>` : ""}`;
       }).join("")}</tbody></table></div>
       ${rows.length > shown.length ? `<div class="pd-more"><button type="button" class="btn btn-secondary btn-sm" id="bb-more">Mostrar mais</button> <span>Mostrando ${fmt(shown.length)} de ${fmt(rows.length)}.</span></div>` : ""}`
-      : `<p class="pd-empty">Nenhum autor com estes filtros.</p>`}`;
+      : `<p class="pd-empty">Nenhum autor com estes filtros. Limpe a busca ou troque o filtro.</p>`}`;
 }
 
 function renderRedeShell(st, g) {
@@ -348,12 +345,12 @@ function renderRedeShell(st, g) {
       .map((l) => ({ n: g.nodes.find((x) => x.id === (l.s === sel.id ? l.t : l.s)), w: l.w }))
       .sort((a, b) => b.w - a.w);
     lateral = `
-      <div class="bb-side-h"><b>${escapeHtml(sel.nome)}</b><button type="button" class="btn btn-secondary btn-sm" id="bb-net-close" aria-label="Fechar">✕</button></div>
-      <div class="pd-meta">${fmt(sel.n)} produção(ões) no período${sel.orientado ? ` · 🎓 ${escapeHtml(sel.orientado.niveis.join(", "))}` : ""}${sel.com >= 0 ? ` · grupo ${sel.com + 1}` : ""}</div>
+      <div class="bb-side-h"><b>${escapeHtml(sel.nome)}</b><button type="button" class="btn btn-secondary btn-sm" id="bb-net-close" aria-label="Fechar">${icone("close", 16)}</button></div>
+      <div class="pd-meta">${fmt(sel.n)} ${sel.n === 1 ? "produção" : "produções"} no período${sel.orientado ? `, ${escapeHtml(sel.orientado.niveis.join(", "))}` : ""}${sel.com >= 0 ? `, grupo ${sel.com + 1}` : ""}</div>
       <h4>Coautores na rede</h4>
       <ul class="bb-side-list">${viz.slice(0, 25).map((v) => `<li><button type="button" class="bb-name" data-net="${v.n.id}">${escapeHtml(v.n.nome)}</button><b>${fmt(v.w)}</b></li>`).join("") || "<li>Nenhum</li>"}</ul>
       <h4>Produções</h4>
-      <ul class="bb-side-list prods">${(s?.prods || []).slice().sort((a, b) => (b.ano ?? 0) - (a.ano ?? 0)).slice(0, 30).map((p) => `<li><span class="mono">${p.ano ?? "—"}</span> ${escapeHtml(p.titulo)}</li>`).join("")}</ul>`;
+      <ul class="bb-side-list prods">${(s?.prods || []).slice().sort((a, b) => (b.ano ?? 0) - (a.ano ?? 0)).slice(0, 30).map((p) => `<li><span class="mono">${p.ano ?? ""}</span> ${escapeHtml(p.titulo)}</li>`).join("")}</ul>`;
   } else {
     const legenda = o.cor === "orientados"
       ? `<div class="lg"><i style="background:${pal.cat[0]}"></i><span>Coautor</span></div><div class="lg"><i style="background:${pal.cat[1]}"></i><span>Orientado</span></div>${o.ego ? `<div class="lg"><i style="background:${pal.ego}"></i><span>Você</span></div>` : ""}`
@@ -362,10 +359,10 @@ function renderRedeShell(st, g) {
          ${o.ego ? `<div class="lg"><i style="background:${pal.ego}"></i><span>Você</span></div>` : ""}`;
     lateral = `
       <div class="bb-side-h"><b>Como ler</b></div>
-      <p>Cada círculo é um autor (tamanho = produções no período); cada linha liga dois autores que publicaram juntos (espessura = número de produções em conjunto).</p>
+      <p>Cada círculo é um autor (tamanho proporcional às produções); cada linha liga coautores.</p>
       <div class="legend bb-legend-net">${legenda}</div>
-      <p class="pd-meta">${o.cor === "comunidade" ? "Grupos: autores que publicam mais entre si (detecção automática). Clique num grupo para destacá-lo. " : ""}Passe o mouse para ver os vizinhos, clique para ver detalhes, arraste para mover, use a roda do mouse para zoom e duplo clique para voltar.</p>
-      ${!o.ego && g.ocultos ? `<p class="pd-meta">${fmt(g.ocultos)} coautor(es) que só publicaram com você não aparecem sem você na rede.</p>` : ""}`;
+      <p class="pd-meta">${o.cor === "comunidade" ? "Clique num grupo para destacá-lo. " : ""}Arraste para mover, use a roda do mouse para zoom e duplo clique para enquadrar.</p>
+      ${!o.ego && g.ocultos ? `<p class="pd-meta">${fmt(g.ocultos)} ${g.ocultos === 1 ? "coautor que só publicou" : "coautores que só publicaram"} com você não aparecem sem você na rede.</p>` : ""}`;
   }
   return `
     <div class="bb-net-bar">
@@ -375,25 +372,25 @@ function renderRedeShell(st, g) {
       <label class="bb-ctl">Cor <select id="bb-cor" class="form-select"><option value="comunidade" ${o.cor === "comunidade" ? "selected" : ""}>Grupos</option><option value="orientados" ${o.cor === "orientados" ? "selected" : ""}>Orientados</option></select></label>
       <label class="bb-ctl">Nomes <select id="bb-rot" class="form-select"><option value="principais" ${o.rotulos === "principais" ? "selected" : ""}>Principais</option><option value="todos" ${o.rotulos === "todos" ? "selected" : ""}>Todos</option><option value="nenhum" ${o.rotulos === "nenhum" ? "selected" : ""}>Nenhum</option></select></label>
       <span class="bb-net-sp"></span>
-      <button type="button" class="btn btn-secondary btn-sm" id="bb-relayout" title="Sorteia outra disposição">🔀 Reorganizar</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="bb-relayout" title="Sorteia outra disposição">Reorganizar</button>
     </div>
-    <div class="pd-meta bb-net-info">${fmt(g.nodes.length)} autores · ${fmt(g.links.length)} ligações${g.comunidades.length ? ` · ${fmt(g.comunidades.length)} grupos` : ""}</div>
+    <div class="pd-meta bb-net-info">${fmt(g.nodes.length)} autores, ${fmt(g.links.length)} ligações${g.comunidades.length ? `, ${fmt(g.comunidades.length)} grupos` : ""}</div>
     <div class="bb-net-wrap ${st.netMax ? "max" : ""}">
       <div class="bb-net-stage">
         <div class="bb-net-host" id="bb-net"></div>
         <div class="bb-net-ctl" role="toolbar" aria-label="Zoom da rede">
-          <button type="button" class="btn btn-secondary btn-sm" id="bb-zoom-in" title="Aproximar (ou roda do mouse)" aria-label="Aproximar">＋</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="bb-zoom-out" title="Afastar" aria-label="Afastar">－</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="bb-fit" title="Enquadrar a rede inteira (ou duplo clique)" aria-label="Enquadrar">⤢</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="bb-fs" title="${st.netMax ? "Sair da tela cheia (Esc)" : "Tela cheia"}" aria-label="${st.netMax ? "Sair da tela cheia" : "Tela cheia"}" aria-pressed="${Boolean(st.netMax)}">${st.netMax ? "🗗" : "⛶"}</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="bb-zoom-in" title="Aproximar (ou roda do mouse)" aria-label="Aproximar">+</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="bb-zoom-out" title="Afastar" aria-label="Afastar">-</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="bb-fit" title="Enquadrar a rede inteira (ou duplo clique)" aria-label="Enquadrar">${icone("refresh", 16)}</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="bb-fs" title="${st.netMax ? "Sair da tela cheia (Esc)" : "Tela cheia"}" aria-label="${st.netMax ? "Sair da tela cheia" : "Tela cheia"}" aria-pressed="${Boolean(st.netMax)}">${icone(st.netMax ? "close" : "expand", 16)}</button>
         </div>
-        ${st.netMax ? `<div class="bb-net-cap">${fmt(g.nodes.length)} autores · ${fmt(g.links.length)} ligações · Esc para sair</div>` : ""}
+        ${st.netMax ? `<div class="bb-net-cap">${fmt(g.nodes.length)} autores, ${fmt(g.links.length)} ligações (Esc para sair)</div>` : ""}
       </div>
       <aside class="bb-side">${lateral}</aside>
     </div>
     <div class="bb-net-exp">
-      <button type="button" class="btn btn-secondary btn-sm" id="bb-exp-svg">🖼️ Imagem (SVG)</button>
-      <button type="button" class="btn btn-secondary btn-sm" id="bb-exp-graphml">🕸️ GraphML (Gephi, Cytoscape, VOSviewer)</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="bb-exp-svg">Imagem (SVG)</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="bb-exp-graphml">GraphML (Gephi, Cytoscape, VOSviewer)</button>
     </div>`;
 }
 
@@ -423,7 +420,7 @@ async function exportXlsx(st, an) {
     { name: "Coautorias", title: "Pares de coautores (lista de arestas para Gephi/VOSviewer)", columns: ["Autor A", "Autor B", "Produções em conjunto"], rows: pares },
     { name: "Autoria", title: "Autores de cada produção, na ordem de autoria", columns: ["ID da produção", "Ano", "Tipo", "Título", "Ordem", "Autor"], rows: autoria },
   ]);
-  showToast(`📊 Planilha salva: ${saved.split(/[\\/]/).pop()}`, "success", 4500);
+  showToast(`Planilha salva: ${saved.split(/[\\/]/).pop()}`, "success", 4500);
   api.revealInExplorer(saved).catch(() => { });
 }
 
@@ -485,24 +482,24 @@ export function renderBiblioTool(view) {
       <div class="ql-step">
         <div>
           <b>Autores das produções</b>
-          <p>Lê os autores de todas as produções (artigos, livros, capítulos, trabalhos em eventos…) no XML do Lattes, grava no banco de Produções e identifica cada pessoa, juntando as variações do nome.</p>
-          ${d ? `<div class="ql-file">${temAutores ? "✅" : "⚠️"} <b>${fmt(d.producoes.length)}</b> de ${fmt(d.total_producoes)} produções com autores · <b>${fmt(d.autores.length)}</b> autores identificados</div>` : ""}
+          <p>Lê os autores das produções no XML do Lattes e identifica cada pessoa no banco.</p>
+          ${d ? `<div class="ql-file"><b>${fmt(d.producoes.length)}</b> de ${fmt(d.total_producoes)} produções com autores, <b>${fmt(d.autores.length)}</b> autores identificados</div>` : ""}
         </div>
         <div class="ql-actions">
-          <button type="button" class="btn btn-primary btn-sm" id="bb-import" ${st.importing ? "disabled" : ""}>${st.importing ? "Importando…" : "📥 Importar autores do XML"}</button>
-          ${temAutores ? `<button type="button" class="btn btn-secondary btn-sm" id="bb-xlsx">⬇️ Exportar .xlsx</button>` : ""}
+          <button type="button" class="btn ${temAutores ? "btn-secondary" : "btn-primary"} btn-sm" id="bb-import" ${st.importing ? "disabled" : ""}>${st.importing ? "Importando…" : "Importar autores do XML"}</button>
+          ${temAutores ? `<button type="button" class="btn btn-secondary btn-sm" id="bb-xlsx">Exportar .xlsx</button>` : ""}
         </div>
       </div>`;
 
   if (!d) {
     body += `<div class="loading-state" style="display:flex; flex-direction:column; gap:12px; padding:32px 0;"><div class="spinner"></div><div>Identificando os autores…</div></div></div>`;
-    view.shell("Bibliometria e rede de coautoria", "Análise de coautoria das suas produções a partir do XML do Lattes.", body);
+    view.shell("Bibliometria e coautoria", "", body);
     bindImport(view, st);
     return;
   }
   if (!temAutores) {
-    body += `<p class="pd-empty">Nenhuma produção tem a lista de autores ainda. Clique em <b>Importar autores do XML</b>.</p></div>`;
-    view.shell("Bibliometria e rede de coautoria", "Análise de coautoria das suas produções a partir do XML do Lattes.", body);
+    body += `<p class="pd-empty">Nenhuma produção tem autores cadastrados. Clique em <b>Importar autores do XML</b> para começar.</p></div>`;
+    view.shell("Bibliometria e coautoria", "", body);
     bindImport(view, st);
     return;
   }
@@ -526,7 +523,7 @@ export function renderBiblioTool(view) {
         </div>
       </div>
       <div class="ql-tabs" role="tablist">
-        ${[["visao", "📊 Visão geral"], ["rede", "🕸️ Rede de colaboração"], ["coautores", "👥 Coautores"]].map(([k, l]) => `<button type="button" role="tab" class="ql-tab ${st.tab === k ? "on" : ""}" data-tab="${k}" aria-selected="${st.tab === k}">${l}</button>`).join("")}
+        ${[["visao", "Visão geral"], ["rede", "Rede de colaboração"], ["coautores", "Coautores"]].map(([k, l]) => `<button type="button" role="tab" class="ql-tab ${st.tab === k ? "on" : ""}" data-tab="${k}" aria-selected="${st.tab === k}">${l}</button>`).join("")}
       </div>`;
 
   let g = null;
@@ -545,7 +542,7 @@ export function renderBiblioTool(view) {
   }
   body += `</div>`;
 
-  view.shell("Bibliometria e rede de coautoria", "Análise de coautoria das suas produções a partir do XML do Lattes.", body);
+  view.shell("Bibliometria e coautoria", "", body);
   const el = view.el;
   bindImport(view, st);
   attachTip(el);
@@ -592,7 +589,7 @@ function bindImport(view, st) {
     st.importing = false;
     if (r) {
       showToast(
-        `Autores lidos de ${fmt(r.no_xml)} produção(ões) do XML; ${fmt(r.atualizadas)} atualizada(s) no banco` + (r.sem_correspondencia ? `; ${fmt(r.sem_correspondencia)} do XML não estão no banco.` : "."),
+        `Autores lidos de ${fmt(r.no_xml)} ${r.no_xml === 1 ? "produção" : "produções"} do XML, ${fmt(r.atualizadas)} ${r.atualizadas === 1 ? "atualizada" : "atualizadas"} no banco` + (r.sem_correspondencia ? `, ${fmt(r.sem_correspondencia)} do XML não estão no banco.` : "."),
         "success",
         7000
       );
@@ -642,7 +639,7 @@ function bindCoautores(view, st) {
     if (ids.length < 2) return;
     const destino = byId.get(ids[0]);
     const outros = ids.slice(1).map((id) => byId.get(id));
-    if (!window.confirm(`Juntar como a mesma pessoa?\n\n${outros.map((a) => `• ${a.nome}`).join("\n")}\n\n→ ${destino.nome}\n\nDá para desfazer depois.`)) return;
+    if (!window.confirm(`Juntar como a mesma pessoa?\n\n${outros.map((a) => `- ${a.nome}`).join("\n")}\n\npara ${destino.nome}\n\nDá para desfazer depois.`)) return;
     try {
       await api.biblioMerge(outros.map((a) => a.chave), destino.chave);
       st.sel.clear();

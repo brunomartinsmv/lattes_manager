@@ -2,12 +2,16 @@
 
 import { api } from "../api.js";
 import { easyClose } from "../theme.js";
-import { CATEGORY_SCHEMAS, escapeHtml, showToast, compareActivity } from "../utils.js";
-import { PALETTE } from "./charts.js";
+import { CATEGORY_SCHEMAS, escapeHtml, showToast, compareActivity, pedeComprovante } from "../utils.js";
+import { PALETTE } from "../paleta.js";
 import { coverRows, loadPhoto, loadProfile, PROFILE_FIELDS } from "./profile.js";
 import { makeSortable } from "../sortable.js";
 import { resolveBaremas, scoreRecords } from "../scoring.js";
 import { REPORT_THEMES, DEFAULT_THEME, getTheme } from "../pdf/themes.js";
+import { icone } from "../icons.js";
+import { maskSensitiveHtml } from "../privacy.js";
+
+const SENSIVEIS = new Set(PROFILE_FIELDS.filter((f) => f[4]).map(([k]) => k));
 
 const SCORE_KEY = "__score"; // pseudo-seção "Pontuação" na lista de seções (arrastável)
 const fmtPts = (n) => Number(n || 0).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
@@ -16,8 +20,20 @@ const PRESETS_KEY = "report_presets";
 const LAST_KEY = "report_last";
 const ORDER_KEY = "report_order";
 
-/** Título e linha de detalhes de um registro, por categoria. */
-function describe(cat, r) {
+// partes do registro de Identificação que só entram no PDF se o campo estiver marcado para a capa
+const PARTES_SENSIVEIS = { cpf: /^cpf\b/i, rg: /^(rg|identidade)\b/i, data_nascimento: /^(data de )?nasc/i, telefone: /^(tel|fone|celular)/i };
+
+/** Título, linha de detalhes e se o item pede comprovante. `incluir` = campos do perfil marcados para a capa. */
+function describe(cat, r, incluir = {}) {
+  const d = descreve(cat, r);
+  if (cat === "dadosgerais") {
+    const oculta = (parte) => Object.entries(PARTES_SENSIVEIS).some(([k, re]) => !incluir[k] && re.test(parte.trim()));
+    d.title = String(d.title || "").split(" · ").filter((p) => !oculta(p)).join(" · ");
+  }
+  return { ...d, pede: pedeComprovante(cat, r) };
+}
+
+function descreve(cat, r) {
   const j = (...xs) => xs.filter((x) => x != null && String(x).trim() !== "").join(" · ");
   switch (cat) {
     case "producoes":
@@ -109,7 +125,7 @@ export async function buildCategoryPreview(cat, records, { onProgress, firstPage
 
   return (await import("../pdf/buildReport.js")).buildReport({
     profile: { nome: profile?.values?.nome || "", resumo: "", rows: [], photo: null },
-    title: `Comprovantes · ${schema.group}`,
+    title: `Comprovantes: ${schema.group}`,
     subtitle: "Pré-visualização",
     periodLabel,
     includeResumo: false,
@@ -124,7 +140,7 @@ export async function buildCategoryPreview(cat, records, { onProgress, firstPage
         name: schema.group,
         color: PALETTE[cat] || "#6366f1",
         grouped: true,
-        items: recs.map((r) => ({ ...describe(cat, r), ano: r.ano, tipo: r.tipo, path: r.path, attachments: r.attachments, url: linkOf(r) })),
+        items: recs.map((r) => ({ ...describe(cat, r, profile?.include), ano: r.ano, tipo: r.tipo, path: r.path, attachments: r.attachments, url: linkOf(r) })),
       },
     ],
     version,
@@ -166,7 +182,7 @@ export async function buildFullDossier({ onProgress, compress = true } = {}) {
         name: CATEGORY_SCHEMAS[cat].group,
         color: PALETTE[cat] || "#6366f1",
         grouped: true,
-        items: recs.map((r) => ({ ...describe(cat, r), ano: r.ano, tipo: r.tipo, path: r.path && String(r.path).trim() ? r.path : null, attachments: r.attachments, url: linkOf(r) })),
+        items: recs.map((r) => ({ ...describe(cat, r, profile?.include), ano: r.ano, tipo: r.tipo, path: r.path && String(r.path).trim() ? r.path : null, attachments: r.attachments, url: linkOf(r) })),
       });
     }
     if (!sections.length) return null;
@@ -427,7 +443,7 @@ export class ReportBuilder {
         items: recs.map((r) => {
           const key = `${cat}:${Number(r.id)}`;
           const sc = sd?.of?.get(key);
-          return { ...describe(cat, r), key, ano: r.ano, tipo: r.tipo, path: r.path && r.path.trim() ? r.path : null, attachments: r.attachments, url: linkOf(r), pts: sc ? sc.pts : null };
+          return { ...describe(cat, r, this.form.include), key, ano: r.ano, tipo: r.tipo, path: r.path && r.path.trim() ? r.path : null, attachments: r.attachments, url: linkOf(r), pts: sc ? sc.pts : null };
         }),
       });
     }
@@ -440,12 +456,12 @@ export class ReportBuilder {
     const isOpen = this.open_.has(SCORE_KEY);
     const s = sd?.score;
     const opts = this.pkg?.score
-      ? `<p class="rb-score-note">Pontuação calculada no <b>Simulador de Pontuação</b> · ${escapeHtml(this.pkg.score.barema || "")} · ${escapeHtml(this.pkg.score.period || "")}.</p>`
+      ? `<p class="rb-score-note">Pontuação do Simulador (${[this.pkg.score.barema, this.pkg.score.period].filter(Boolean).map(escapeHtml).join(", ")}).</p>`
       : `<label class="rb-field rb-score-field"><span>Barema</span>
           <select class="form-select" data-score-barema>${(this.baremas || [])
         .map((b) => `<option value="${escapeHtml(b.id)}" ${b.id === this.scoreBarema ? "selected" : ""}>${escapeHtml(b.name)}</option>`)
         .join("")}</select></label>
-        <p class="rb-score-note">Calculada sobre os registros selecionados para o PDF (seções, tipos e período acima), com os pesos e tetos salvos no Simulador de Pontuação${s?.onlyWithProof ? "; este barema conta só registros com comprovante" : ""}.</p>`;
+        <p class="rb-score-note">Usa os pesos e tetos do Simulador sobre os registros selecionados${s?.onlyWithProof ? " com comprovante" : ""}.</p>`;
     const resumo = on && s
       ? `<div class="rb-score-sum">${s.groups.length
         ? s.groups.map((g) => `<span style="--c:${g.color}"><i></i>${escapeHtml(g.name)} <b>${fmtPts(g.pts)}</b></span>`).join("")
@@ -456,10 +472,10 @@ export class ReportBuilder {
         <span class="rb-grip rb-grip-cat" title="Arraste para escolher onde o quadro de pontuação entra no PDF">⠿</span>
         <label class="rb-check"><input type="checkbox" data-score-on ${on ? "checked" : ""}/><i></i></label>
         <button type="button" class="rb-cat-name" data-toggle="${SCORE_KEY}" aria-expanded="${isOpen}">
-          <span class="dot"></span>Σ Pontuação
-          <span class="rb-count">${on && s ? `${fmtPts(s.totalCapped)} pts${s.goal > 0 ? ` · meta ${fmtPts(s.goal)}` : ""}` : ""}</span>
-          <span class="rb-nsub">quadro + memória de cálculo</span>
-          <span class="chev">⌄</span>
+          Pontuação
+          <span class="rb-count">${on && s ? `${fmtPts(s.totalCapped)} pts${s.goal > 0 ? `, meta ${fmtPts(s.goal)}` : ""}` : ""}</span>
+          <span class="rb-nsub">quadro e memória de cálculo</span>
+          <span class="chev">${icone("down", 16)}</span>
         </button>
       </div>
       <div class="rb-sub"><div class="rb-sub-inner"><div class="rb-score-opts">${opts}${resumo}</div></div></div>
@@ -494,10 +510,10 @@ export class ReportBuilder {
             <span class="rb-grip rb-grip-cat" title="Arraste para mudar a ordem das seções">⠿</span>
             <label class="rb-check"><input type="checkbox" data-cat-all="${escapeHtml(cat)}" ${all ? "checked" : ""} ${some ? 'data-ind="1"' : ""}/><i></i></label>
             <button type="button" class="rb-cat-name" data-toggle="${escapeHtml(cat)}" aria-expanded="${isOpen}">
-              <span class="dot"></span>${escapeHtml(schema.group)}
-              <span class="rb-count">${n ? `${n} selecionado(s)` : ""}</span>
+              ${escapeHtml(schema.group)}
+              <span class="rb-count">${n ? (n === 1 ? "1 selecionado" : `${n} selecionados`) : ""}</span>
               <span class="rb-nsub">${nSel}/${tipos.length} ${tipos.length === 1 ? "tipo" : "tipos"}</span>
-              <span class="chev">⌄</span>
+              <span class="chev">${icone("down", 16)}</span>
             </button>
           </div>
           <div class="rb-sub"><div class="rb-sub-inner"><div class="rb-sub-list">${tipos
@@ -513,37 +529,39 @@ export class ReportBuilder {
       })
       .join("");
 
-    const keepScroll = [".rb-main", ".rb-side"].map((sel) => this.overlay.querySelector(sel)?.scrollTop || 0);
+    const keepScroll = [".rb-main", ".rb-side-scroll"].map((sel) => this.overlay.querySelector(sel)?.scrollTop || 0);
+
+    const nPkg = this.pkg ? [...this.pkg.ids.values()].reduce((a, s) => a + s.size, 0) : 0;
+    const nSem = secs.reduce((a, s) => a + s.items.filter((i) => !i.path && !i.url && i.pede).length, 0);
 
     this.overlay.innerHTML = `
       <div class="modal-dialog rb-dialog">
         <header class="rb-head">
           <div>
-            <span class="rb-kicker">Lattes Manager</span>
             <h2>Gerar comprovantes em PDF</h2>
-            <p>Escolha o que incluir. O resultado é um PDF único com capa, sumário, listas numeradas e os comprovantes anexados.</p>
+            <p>Gera um PDF único com capa, sumário e os comprovantes selecionados.</p>
           </div>
           <button type="button" class="btn-close-modal rb-x" data-x="close">&times;</button>
         </header>
         <div class="rb-body">
           <section class="rb-main">
             ${this.pkg ? `<div class="rb-block rb-pkg" role="status">
-              <div><b>📦 Pacote de interstício</b> · ${escapeHtml(this.pkg.periodLabel)}</div>
-              <p>Só entram os ${[...this.pkg.ids.values()].reduce((a, s) => a + s.size, 0)} registros que pontuam no barema. Desmarque categorias para tirar seções inteiras.</p>
-              <button type="button" class="rb-link" data-x="leave-pkg">Sair do pacote e escolher livremente</button>
+              <div><b>Pacote de interstício</b> (${escapeHtml(this.pkg.periodLabel)})</div>
+              <p>Inclui os ${nPkg} ${nPkg === 1 ? "registro que pontua" : "registros que pontuam"} no barema. Desmarque categorias para retirar seções.</p>
+              <button type="button" class="rb-link" data-x="leave-pkg">Escolher livremente</button>
             </div>` : ""}
             <div class="rb-block">
               <div class="rb-label">Modelos rápidos</div>
               <div class="rb-presets">
-                <button type="button" class="rb-preset" data-preset="artigos">📰 Só artigos</button>
-                <button type="button" class="rb-preset" data-preset="artres">📄 Artigos + resumos</button>
-                <button type="button" class="rb-preset" data-preset="resumido" title="Artigos, resumos, bancas, orientações e patentes">🧾 Resumido</button>
-                <button type="button" class="rb-preset" data-preset="tudo">📚 Tudo</button>
-                <button type="button" class="rb-preset" data-preset="nada">✕ Limpar</button>
+                <button type="button" class="rb-preset" data-preset="artigos">Só artigos</button>
+                <button type="button" class="rb-preset" data-preset="artres">Artigos e resumos</button>
+                <button type="button" class="rb-preset" data-preset="resumido" title="Artigos, resumos, bancas, orientações e patentes">Resumido</button>
+                <button type="button" class="rb-preset" data-preset="tudo">Tudo</button>
+                <button type="button" class="rb-preset" data-preset="nada">Limpar</button>
                 ${this.presets
-        .map((p, i) => `<span class="rb-preset saved"><button type="button" data-saved="${i}">⭐ ${escapeHtml(p.name)}</button><button type="button" class="rm" data-rm-saved="${i}" title="Excluir modelo">&times;</button></span>`)
+        .map((p, i) => `<span class="rb-preset saved"><button type="button" data-saved="${i}">${escapeHtml(p.name)}</button><button type="button" class="rm" data-rm-saved="${i}" title="Excluir modelo">&times;</button></span>`)
         .join("")}
-                <button type="button" class="rb-preset ghost" data-x="save-preset">+ Salvar seleção como modelo</button>
+                <button type="button" class="rb-preset ghost" data-x="save-preset">Salvar modelo</button>
               </div>
             </div>
             ${this.designBlock()}
@@ -551,7 +569,7 @@ export class ReportBuilder {
               <div>
                 <div class="rb-label">Período</div>
                 <div class="rb-period">${this.pkg
-        ? `<span>${escapeHtml(this.pkg.periodLabel)} · do barema</span>`
+        ? `<span>${escapeHtml(this.pkg.periodLabel)} (do barema)</span>`
         : `<select id="rb-from" class="form-select">${yearOpts(this.from)}</select>
                   <span>até</span>
                   <select id="rb-to" class="form-select">${yearOpts(this.to)}</select>`}
@@ -560,39 +578,39 @@ export class ReportBuilder {
               <div>
                 <div class="rb-label">Ordenar itens por</div>
                 <div class="seg">
-                  ${[["tipo", "Atividade"], ["desc", "Ano ↓"], ["asc", "Ano ↑"]].map(([k, t]) => `<button type="button" data-order="${k}" class="${this.order === k ? "on" : ""}">${t}</button>`).join("")}
+                  ${[["tipo", "Atividade"], ["desc", "Mais recentes"], ["asc", "Mais antigos"]].map(([k, t]) => `<button type="button" data-order="${k}" class="${this.order === k ? "on" : ""}">${t}</button>`).join("")}
                 </div>
               </div>
             </div>
             <div class="rb-block">
-              <div class="rb-label rb-label-row"><span>Seções e tipos <span class="muted">— clique na categoria para ver os tipos; arraste ⠿ para mudar a ordem no PDF</span></span>
-                ${this.catOrder.length || Object.keys(this.tipoOrder).length ? '<button type="button" class="rb-link" data-x="reset-order" title="Volta à ordem do Currículo Lattes">↺ Ordem padrão</button>' : ""}</div>
+              <div class="rb-label rb-label-row"><span title="Clique na categoria para abrir os tipos ou arraste para mudar a ordem no PDF">Seções e tipos</span>
+                ${this.catOrder.length || Object.keys(this.tipoOrder).length ? '<button type="button" class="rb-link" data-x="reset-order" title="Volta à ordem do Currículo Lattes">Ordem padrão</button>' : ""}</div>
               <div class="rb-cats">${cats}</div>
             </div>
           </section>
-          <aside class="rb-side">
+          <aside class="rb-side"><div class="rb-side-scroll">
             <div class="rb-label">Capa e identificação</div>
             <label class="rb-field"><span>Título do documento</span><input class="form-input" data-f="title" value="${escapeHtml(f.title)}"/></label>
             <label class="rb-field"><span>Nome</span><input class="form-input" data-f="nome" value="${escapeHtml(f.nome)}"/></label>
-            <div class="rb-fields-head"><span>Dados na capa</span><button type="button" class="rb-link" data-x="profile">✏️ Editar em Dados Gerais</button></div>
+            <div class="rb-fields-head"><span>Dados na capa</span><button type="button" class="rb-link" data-x="profile">Editar perfil</button></div>
             <div class="rb-pfields">
               ${this.profileOptions()
         .map(
-          ([k, label, val]) => `<label class="rb-pf ${f.include[k] ? "on" : ""}" title="${escapeHtml(val)}"><input type="checkbox" data-inc="${escapeHtml(k)}" ${f.include[k] ? "checked" : ""}/>
-                  <span><b>${escapeHtml(label)}</b><small>${escapeHtml(val)}</small></span></label>`
+          ([k, label, val]) => `<label class="rb-pf ${f.include[k] ? "on" : ""}"><input type="checkbox" data-inc="${escapeHtml(k)}" ${f.include[k] ? "checked" : ""}/>
+                  <span><b>${escapeHtml(label)}</b><small${SENSIVEIS.has(k) ? ' class="sens"' : ""}>${SENSIVEIS.has(k) ? escapeHtml(val) : maskSensitiveHtml(val, escapeHtml)}</small></span></label>`
         )
-        .join("") || '<div class="muted" style="font-size: calc(12px * var(--font-scale, 1))">Nenhum dado no perfil. Preencha em Dados Gerais.</div>'}
+        .join("") || '<div class="muted" style="font-size: calc(12px * var(--font-scale, 1))">Nenhum dado no perfil. Preencha em Dados gerais.</div>'}
             </div>
             <label class="rb-switch ${f.resumo ? "" : "disabled"}"><input type="checkbox" data-f="includeResumo" ${f.includeResumo && f.resumo ? "checked" : ""} ${f.resumo ? "" : "disabled"}/><i></i>
-              <span>Incluir página com o resumo do CV${f.resumo ? "" : " (não encontrado no XML)"}</span></label>
+              <span>Incluir resumo do currículo${f.resumo ? "" : " (vazio)"}</span></label>
             <label class="rb-switch ${this.photo ? "" : "disabled"}"><input type="checkbox" data-f="includeFoto" ${f.includeFoto && this.photo ? "checked" : ""} ${this.photo ? "" : "disabled"}/><i></i>
-              ${this.photo ? `<img class="rb-photo-thumb" src="${this.photo.url}" alt=""/>` : ""}<span>Incluir foto de perfil na capa${this.photo ? "" : " (envie em Dados Gerais)"}</span></label>
+              ${this.photo ? `<img class="rb-photo-thumb" src="${this.photo.url}" alt=""/>` : ""}<span>Incluir foto na capa${this.photo ? "" : " (envie no perfil)"}</span></label>
             <label class="rb-switch"><input type="checkbox" data-qr ${f.qr ? "checked" : ""}/><i></i>
               <span>Gerar QR codes dos links</span></label>
             <div class="rb-qr ${f.qr ? "open" : ""}"><div class="rb-qr-inner">
               <p class="rb-qr-note">${nLinks
-        ? `Seção no fim do PDF com ${nLinks} QR code(s), agrupados em ${nLinkSecs} ${nLinkSecs === 1 ? "seção" : "seções"}. Só entram itens com DOI ou endereço http(s).`
-        : "Nenhum item das seções escolhidas tem DOI ou endereço http(s); a seção de QR codes não será incluída."
+        ? `${nLinks === 1 ? "1 QR code" : `${nLinks} QR codes`} em ${nLinkSecs === 1 ? "1 seção" : `${nLinkSecs} seções`} no fim do PDF (apenas itens com DOI ou link).`
+        : "Nenhum item selecionado tem DOI ou link."
       }</p>
               <div class="rb-qr-cols"><span>Colunas da grade</span>
                 <div class="seg">${[3, 4, 5, 6].map((n) => `<button type="button" data-qrcols="${n}" class="${f.qrCols === n ? "on" : ""}">${n}</button>`).join("")}</div>
@@ -603,24 +621,22 @@ export class ReportBuilder {
               <button type="button" data-pages="all" class="${f.pages === "all" ? "on" : ""}">Todas as páginas</button>
               <button type="button" data-pages="first" class="${f.pages === "first" ? "on" : ""}">Só a 1ª página</button>
             </div>
-            <div class="rb-label" style="margin-top:8px">Qualidade / Tamanho do PDF</div>
+            <div class="rb-label" style="margin-top:8px">Qualidade do PDF</div>
             <div class="seg rb-quality">
-              <button type="button" data-quality="high" class="${f.quality === "high" ? "on" : ""}" title="Mantém imagens e documentos na resolução máxima original">💎 Máxima resolução</button>
-              <button type="button" data-quality="compact" class="${f.quality === "compact" ? "on" : ""}" title="Compacta imagens (150 DPI / JPEG) deixando o PDF bem mais leve">🗜️ Compactado (leve)</button>
+              <button type="button" data-quality="high" class="${f.quality === "high" ? "on" : ""}" title="Mantém imagens e documentos na resolução original">Máxima resolução</button>
+              <button type="button" data-quality="compact" class="${f.quality === "compact" ? "on" : ""}" title="Compacta imagens (150 DPI em JPEG) para reduzir o tamanho do PDF">Compactado</button>
             </div>
-            <div class="rb-summary">
-              <div><b>${secs.length + (sd ? 1 : 0)}</b><span>seções</span></div>
-              <div><b>${nItems}</b><span>documentos</span></div>
-              <div><b>${nFiles}</b><span>comprovantes</span></div>
             </div>
-            ${nItems - nFiles > 0 ? `<div class="rb-note">⚠️ ${nItems - nFiles} item(ns) sem comprovante aparecerão na lista marcados como “sem comprovante”.
-              <button type="button" class="rb-link" data-x="linker">🔎 Procurar os arquivos nas pastas</button></div>` : ""}
-            <button type="button" class="btn btn-primary rb-go" data-x="generate" ${nItems ? "" : "disabled"}>📑 Gerar PDF</button>
-            <div class="rb-sign">Rodapé: “Gerado com Lattes Manager v${escapeHtml(this.version)} · data · página”</div>
+            <div class="rb-foot">
+              <p class="rb-summary">${secs.length + (sd ? 1 : 0)} ${secs.length + (sd ? 1 : 0) === 1 ? "seção" : "seções"}, ${nItems} ${nItems === 1 ? "documento" : "documentos"}, ${nFiles} ${nFiles === 1 ? "comprovante" : "comprovantes"}</p>
+              ${nSem > 0 ? `<p class="rb-note">${nSem === 1 ? "1 item sem comprovante aparecerá" : `${nSem} itens sem comprovante aparecerão`} na lista sem anexo.
+                <button type="button" class="rb-link" data-x="linker">Vincular arquivos</button></p>` : ""}
+              <button type="button" class="btn btn-primary rb-go" data-x="generate" ${nItems ? "" : "disabled"}>Gerar PDF</button>
+            </div>
           </aside>
         </div>
       </div>`;
-    [".rb-main", ".rb-side"].forEach((sel, i) => {
+    [".rb-main", ".rb-side-scroll"].forEach((sel, i) => {
       const el = this.overlay.querySelector(sel);
       if (el) el.scrollTop = keepScroll[i];
     });
@@ -632,19 +648,19 @@ export class ReportBuilder {
   designBlock() {
     const cur = this.form.design || DEFAULT_THEME;
     return `<div class="rb-block">
-      <div class="rb-label rb-label-row"><span>🎨 Design do PDF <span class="muted">— miniaturas geradas com os seus dados</span></span>
+      <div class="rb-label rb-label-row"><span title="Miniaturas geradas com os seus dados">Design do PDF</span>
         <span class="rb-design-actions">
-          <button type="button" class="rb-link" data-x="thumbs-refresh" title="Gera as miniaturas de novo com o título, o nome e as seções atuais">↻ Atualizar prévias</button>
-          <button type="button" class="rb-link" data-x="design-preview">🔍 Ver em tamanho real</button>
+          <button type="button" class="rb-link" data-x="thumbs-refresh" title="Gera as miniaturas com os dados atuais">Atualizar prévias</button>
+          <button type="button" class="rb-link" data-x="design-preview">Ver em tamanho real</button>
         </span></div>
       <div class="rb-designs" role="radiogroup" aria-label="Design do PDF">
         ${REPORT_THEMES.map((t) => {
           const url = this.thumbs?.[t.id];
           return `<button type="button" role="radio" aria-checked="${t.id === cur}" class="rb-design ${t.id === cur ? "on" : ""}" data-design="${t.id}" title="${escapeHtml(t.desc)}">
-            <span class="rb-design-thumb ${url ? "" : "loading"}" style="--sw1:${t.swatch[0]};--sw2:${t.swatch[1]};--sw3:${t.swatch[2]}">
-              ${url ? `<img src="${url}" alt="Capa no design ${escapeHtml(t.name)}"/>` : "<i></i>"}
+            <span class="rb-design-thumb ${url ? "" : "loading"}">
+              ${url ? `<img src="${url}" alt="Capa no design ${escapeHtml(t.name)}"/>` : ""}
             </span>
-            <span class="rb-design-name"><span class="rb-design-dots">${t.swatch.map((c) => `<i style="background:${c}"></i>`).join("")}</span>${escapeHtml(t.name)}</span>
+            <span class="rb-design-name">${escapeHtml(t.name)}</span>
             <span class="rb-design-desc">${escapeHtml(t.desc)}</span>
           </button>`;
         }).join("")}
@@ -652,13 +668,11 @@ export class ReportBuilder {
     </div>`;
   }
 
-  /** PDF de amostra (sem anexos) no design `design`, com os dados e as seções escolhidas. */
+  /** PDF de amostra no design `design`, com os dados e as seções escolhidas, sem abrir os anexos. */
   sampleCfg(design) {
-    let secs = this.sections(null)
-      .slice(0, 3)
-      .map((s) => ({ ...s, items: s.items.slice(0, 6).map((it, i) => ({ ...it, path: null, attachments: [], url: null, pts: null, samplePage: 7 + i * 2 })) }));
+    let secs = this.sections(null);
     if (!secs.length) {
-      const it = (title, tipo, i) => ({ title, tipo, ano: 2024 - i, meta: `${2024 - i} · ${tipo}`, samplePage: 7 + i * 2 });
+      const it = (title, tipo, i) => ({ title, tipo, ano: 2024 - i, meta: `${2024 - i} · ${tipo}`, path: `exemplo-${tipo}-${i}.pdf` });
       secs = [
         { cat: "producoes", name: "Produções", color: PALETTE.producoes || "#4f46e5", grouped: true, items: [it("Título de um artigo publicado em periódico", "Artigo completo", 0), it("Outro artigo, com título um pouco mais longo para ocupar duas linhas na lista", "Artigo completo", 1), it("Resumo apresentado em congresso", "Resumo em anais", 2)] },
         { cat: "orientacoes", name: "Orientações", color: PALETTE.orientacoes || "#0891b2", items: [it("Dissertação de mestrado orientada", "Mestrado", 1)] },
@@ -706,7 +720,7 @@ export class ReportBuilder {
       this.thumbsBusy = false;
       this.overlay.querySelectorAll(".rb-design-thumb").forEach((el) => {
         el.classList.add("loading");
-        el.innerHTML = "<i></i>";
+        el.innerHTML = "";
       });
     }
     if (this.thumbsBusy) return;
@@ -741,7 +755,7 @@ export class ReportBuilder {
   }
 
   /** Capa, sumário e abertura de seção do design escolhido, em tamanho grande. */
-  async openDesignPreview(id = this.form.design) {
+  async openDesignPreview(id = this.form.design, foco = null) {
     const dlg = this.overlay.querySelector(".rb-dialog");
     dlg.querySelector(".rb-lightbox")?.remove();
     const t = getTheme(id);
@@ -749,15 +763,17 @@ export class ReportBuilder {
     box.className = "rb-lightbox";
     const idx = REPORT_THEMES.findIndex((x) => x.id === t.id);
     box.innerHTML = `<div class="rb-lb-head">
-        <button type="button" class="rb-lb-nav" data-lb="prev" title="Design anterior">‹</button>
-        <div><b>${escapeHtml(t.name)}</b><span>${escapeHtml(t.desc)}</span></div>
-        <button type="button" class="rb-lb-nav" data-lb="next" title="Próximo design">›</button>
-        <span class="rb-lb-spacer"></span>
-        <button type="button" class="btn btn-primary btn-sm" data-lb="use">${t.id === this.form.design ? "✓ Design escolhido" : "Usar este design"}</button>
+        <div class="rb-lb-navs">
+          <button type="button" class="rb-lb-nav" data-lb="prev" title="Design anterior" aria-label="Design anterior">${icone("left", 20)}</button>
+          <button type="button" class="rb-lb-nav" data-lb="next" title="Próximo design" aria-label="Próximo design">${icone("right", 20)}</button>
+        </div>
+        <div class="rb-lb-nome"><b>${escapeHtml(t.name)}</b><span>${escapeHtml(t.desc)}</span></div>
+        ${t.id === this.form.design ? '<span class="rb-lb-uso">Em uso</span>' : '<button type="button" class="btn btn-primary btn-sm" data-lb="use">Usar este design</button>'}
         <button type="button" class="btn-close-modal" data-lb="close" aria-label="Fechar">&times;</button>
       </div>
       <div class="rb-lb-pages"><div class="rb-lb-loading"><div class="spinner"></div><span>Montando a prévia…</span></div></div>`;
     dlg.appendChild(box);
+    if (foco) box.querySelector(`[data-lb="${foco}"]`)?.focus();
     const close = () => {
       box.querySelectorAll("img").forEach((i) => URL.revokeObjectURL(i.src));
       box.remove();
@@ -765,10 +781,11 @@ export class ReportBuilder {
     };
     const go = (d) => {
       close();
-      this.openDesignPreview(REPORT_THEMES[(idx + d + REPORT_THEMES.length) % REPORT_THEMES.length].id);
+      this.openDesignPreview(REPORT_THEMES[(idx + d + REPORT_THEMES.length) % REPORT_THEMES.length].id, d > 0 ? "next" : "prev");
     };
     const onKey = (e) => {
-      if (e.key === "Escape") { e.stopPropagation(); close(); }
+      if (!box.isConnected) document.removeEventListener("keydown", onKey);
+      else if (e.key === "Escape") { e.stopPropagation(); close(); }
       else if (e.key === "ArrowRight") go(1);
       else if (e.key === "ArrowLeft") go(-1);
     };
@@ -786,7 +803,7 @@ export class ReportBuilder {
     try {
       const urls = await this.renderSample(t.id, "all", 1100);
       if (!box.isConnected) return urls.forEach((u) => URL.revokeObjectURL(u));
-      const labels = ["Capa", "Sumário", "Abertura de seção"];
+      const labels = ["Capa", "Sumário", "Lista da seção"];
       box.querySelector(".rb-lb-pages").innerHTML = urls.map((u, i) => `<figure><img src="${u}" alt="${labels[i]}"/><figcaption>${labels[i]}</figcaption></figure>`).join("");
     } catch (e) {
       box.querySelector(".rb-lb-pages").innerHTML = `<p class="rb-note">Não foi possível montar a prévia: ${escapeHtml(String(e?.message || e))}</p>`;
@@ -1063,19 +1080,18 @@ export class ReportBuilder {
         onProgress: ({ done, total, label }) => {
           const v = Math.round((done / total) * 100);
           fill.style.width = `${v}%`;
-          pct.textContent = `${v}% · ${done}/${total} comprovantes`;
+          pct.textContent = `${v}% (${done} de ${total})`;
           step.textContent = label;
         },
       });
       step.textContent = "Salvando arquivo…";
       const saved = await api.writeReport(res.bytes);
-      const mb = (res.bytes.length / 1048576).toFixed(1);
+      const mb = (res.bytes.length / 1048576).toFixed(1).replace(".", ",");
       prog.innerHTML = `<div class="rb-progress-card done">
-          <div class="rb-check-big">✓</div>
-          <h3>PDF gerado!</h3>
-          <p>${res.pages} páginas · ${res.attached} comprovantes · ${mb} MB</p>
+          <h3>PDF gerado</h3>
+          <p>${res.pages} ${res.pages === 1 ? "página" : "páginas"}, ${res.attached} ${res.attached === 1 ? "comprovante" : "comprovantes"}, ${mb} MB</p>
           <p class="rb-path">${escapeHtml(saved)}</p>
-          ${res.failed.length ? `<details class="rb-failed"><summary>⚠️ ${res.failed.length} comprovante(s) não incorporado(s)</summary><ul>${res.failed.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul></details>` : ""}
+          ${res.failed.length ? `<details class="rb-failed"><summary>${res.failed.length === 1 ? "1 comprovante não incorporado" : `${res.failed.length} comprovantes não incorporados`}</summary><ul>${res.failed.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul></details>` : ""}
           <div class="rb-done-actions">
             <button type="button" class="btn btn-primary" data-d="view">Abrir no visualizador</button>
             <button type="button" class="btn btn-secondary" data-d="folder">Mostrar na pasta</button>

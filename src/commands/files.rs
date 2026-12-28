@@ -33,7 +33,7 @@ pub fn find_duplicate_records(
 
 #[tauri::command(async)]
 pub fn get_app_stats(state: tauri::State<'_, AppState>) -> Result<AppStatsDto, String> {
-    get_app_stats_impl(&state.db, &state.root_dir)
+    get_app_stats_impl(&state.db)
 }
 
 // ==========================================
@@ -64,7 +64,7 @@ pub fn get_data_dir_info(state: tauri::State<'_, AppState>) -> Result<config::Da
 
 #[tauri::command]
 pub fn pick_folder(title: Option<String>) -> Result<Option<String>, String> {
-    Ok(rfd::FileDialog::new()
+    Ok(crate::web::FileDialog::new()
         .set_title(title.as_deref().unwrap_or("Selecionar pasta"))
         .pick_folder()
         .map(|p| p.to_string_lossy().to_string()))
@@ -84,6 +84,9 @@ pub fn set_data_dir(
     path: String,
     copy_db: bool,
 ) -> Result<(), String> {
+    if crate::web::ativo() {
+        return Err("A pasta de dados do servidor não pode ser trocada pelo navegador.".into());
+    }
     let target = PathBuf::from(path.trim());
     std::fs::create_dir_all(&target).map_err(|e| {
         format!(
@@ -119,6 +122,9 @@ pub fn set_data_dir(
 /// Volta à detecção automática da pasta de dados e reinicia.
 #[tauri::command]
 pub fn reset_data_dir(app: tauri::AppHandle) -> Result<(), String> {
+    if crate::web::ativo() {
+        return Err("A pasta de dados do servidor não pode ser trocada pelo navegador.".into());
+    }
     // só esquece a pasta; o resto da configuração (ex.: chave da API da Elsevier) fica
     let mut cfg = config::load();
     if cfg.data_dir.take().is_some() {

@@ -1,244 +1,235 @@
-// Painel de pendências: registros sem comprovante, com arquivo ausente, artigos sem DOI/Qualis
-// e registros com campos essenciais vazios. Cada item leva ao registro ou à ferramenta que resolve.
+// Pendências como fila de trabalho: um registro por vez, com soltar o PDF, corrigir ou pular.
 
 import { api } from "../../api.js";
-import { CATEGORY_SCHEMAS, escapeHtml, showToast } from "../../utils.js";
+import { CATEGORY_SCHEMAS, escapeHtml, getCategoryMappings, linkComprovante, showToast } from "../../utils.js";
+import { icone } from "../../icons.js";
 
 const TOOL_ID = "pendencias";
-const MAX_ROWS = 300;
+const ACEITOS = /\.(pdf|png|jpe?g)$/i;
 
-// [chave, ícone, rótulo, ferramenta que resolve, texto do botão]
-const KINDS = [
-  ["sem_comprovante", "📎", "Sem comprovante", "linker", "🔗 Vincular arquivos"],
-  ["arquivo_ausente", "⚠️", "Arquivo ausente no disco", "invalid_proofs", "⚠️ Comprovantes inválidos"],
-  ["sem_doi", "🔗", "Artigo sem DOI", "dois", "🔗 Extrair DOI"],
-  ["sem_qualis", "🏆", "Artigo sem Qualis", "qualis", "🏆 Completar Qualis"],
-  ["sem_ano", "📅", "Sem ano", null, null],
-  ["sem_titulo", "🏷️", "Sem título", null, null],
-];
-const KIND = Object.fromEntries(KINDS.map(([k, icon, label, tool, toolLabel]) => [k, { icon, label, tool, toolLabel }]));
+// tipo: [rótulo do filtro, o que falta no registro, ferramenta que resolve em lote, texto do botão]
+const TIPOS = {
+  sem_comprovante: ["Sem comprovante", "Falta o comprovante", "linker", "Vincular arquivos em lote"],
+  arquivo_ausente: ["Arquivo ausente", "O arquivo sumiu da pasta", "invalid_proofs", "Corrigir em lote"],
+  so_link: ["Só link", "Tem link, falta o PDF", "pdfs", "Baixar PDFs em lote"],
+  sem_doi: ["Artigo sem DOI", "Falta o DOI", "dois", "Extrair DOIs em lote"],
+  sem_qualis: ["Artigo sem Qualis", "Falta o Qualis", "qualis", "Completar Qualis em lote"],
+  sem_ano: ["Sem ano", "Falta o ano"],
+  sem_titulo: ["Sem título", "Falta o título"],
+};
+const PEDE_ARQUIVO = new Set(["sem_comprovante", "arquivo_ausente", "so_link"]);
 
-const catName = (c) => CATEGORY_SCHEMAS[c]?.name || CATEGORY_SCHEMAS[c]?.group || c;
-const catIcon = (c) => CATEGORY_SCHEMAS[c]?.icon || "📁";
+const nomeCat = (c) => CATEGORY_SCHEMAS[c]?.group || CATEGORY_SCHEMAS[c]?.name || c;
+const comBarra = (p) => String(p || "").replaceAll("\\", "/");
+const chaveDe = (r) => `${r.category}:${r.id}`;
 
-async function load(view, st) {
-  st.loading = true;
+/** Uma entrada por registro, com todas as pendências dele. */
+function agrupar(itens) {
+  const mapa = new Map();
+  for (const it of itens) {
+    const k = chaveDe(it);
+    if (!mapa.has(k)) mapa.set(k, { category: it.category, id: it.id, titulo: it.titulo, ano: it.ano, tipo: it.tipo, faltas: [] });
+    mapa.get(k).faltas.push({ tipo: it.kind, detalhe: it.detalhe });
+  }
+  return [...mapa.values()];
+}
+
+async function carregar(view, st) {
+  if (st.carregando) return;
+  st.carregando = true;
   try {
-    st.report = await api.scanPendencias();
+    const [report, registros, mappings] = await Promise.all([api.scanPendencias(), api.getAllRecords(), api.getSubfolderMappings()]);
+    st.registros = new Map(Object.entries(registros).flatMap(([cat, l]) => l.map((r) => [`${cat}:${r.id}`, r])));
+    st.mappings = mappings;
+    st.todos = agrupar(report.itens || []);
+    st.report = report;
   } catch (e) {
-    showToast(`Erro ao procurar pendências: ${e}`, "error");
-    st.report = null;
+    st.erro = String(e);
   } finally {
-    st.loading = false;
+    st.carregando = false;
   }
   if (view.active === TOOL_ID) renderPendenciasTool(view);
 }
 
-/** Abre a ferramenta que resolve um tipo de pendência. */
-function openFix(view, st, tool) {
-  st.report = null; // ao voltar, a lista é refeita
-  if (tool === "linker") return view.openLinker?.();
-  view.open(tool);
+function filaDe(st) {
+  const comTipo = (r) => (st.tipo === "todas" ? r.faltas.some((f) => f.tipo !== "so_link") : r.faltas.some((f) => f.tipo === st.tipo));
+  return st.todos.filter(comTipo);
+}
+
+async function anexar(view, st, item, arquivos) {
+  const validos = arquivos.filter((p) => ACEITOS.test(p));
+  if (!validos.length) return showToast("Use um PDF ou uma imagem.", "error");
+  const reg = st.registros.get(chaveDe(item));
+  if (!reg) return showToast("Este registro não existe mais. Atualize a lista.", "error");
+  const dados = {};
+  if (!reg.folder) {
+    const m = getCategoryMappings(item.category, st.mappings).find((x) => x.description === reg.tipo);
+    if (m) dados.folder = m.folder;
+  }
+  const ausentes = new Set(item.faltas.filter((f) => f.tipo === "arquivo_ausente").map((f) => comBarra(f.detalhe)));
+  if (ausentes.size) dados.attachments = (reg.attachments || []).filter((a) => !ausentes.has(comBarra(a.path)));
+  st.enviando = true;
+  renderPendenciasTool(view);
+  try {
+    await api.updateRecord(item.category, item.id, dados, null, validos);
+    item.faltas = item.faltas.filter((f) => !PEDE_ARQUIVO.has(f.tipo));
+    if (!item.faltas.length) st.todos = st.todos.filter((r) => r !== item);
+    st.resolvidos += 1;
+    showToast(validos.length === 1 ? "Comprovante anexado" : `${validos.length} comprovantes anexados`, "success");
+    view.onChanged?.();
+  } catch (e) {
+    showToast(`Não foi possível anexar: ${e}`, "error", 6000);
+  } finally {
+    st.enviando = false;
+  }
+  if (view.active === TOOL_ID) renderPendenciasTool(view);
 }
 
 export function renderPendenciasTool(view) {
   const st = view.state;
-  st.kindFilter ??= "all";
-  st.catFilter ??= "all";
-  st.query ??= "";
+  st.tipo ??= "todas";
+  st.resolvidos ??= 0;
 
+  if (st.erro) {
+    view.shell("Pendências", "", `<div class="hm-vazio"><p>Não foi possível conferir os registros: ${escapeHtml(st.erro)}</p><button type="button" class="btn btn-primary" id="fila-atualizar">Tentar de novo</button></div>`);
+    view.el.querySelector("#fila-atualizar").addEventListener("click", () => {
+      st.erro = null;
+      renderPendenciasTool(view);
+    });
+    return;
+  }
   if (!st.report) {
-    view.shell(
-      "Painel de pendências",
-      "Procurando registros sem comprovante, arquivos ausentes e dados incompletos…",
-      `<div class="loading-state" style="display:flex; flex-direction:column; gap:16px; padding:40px 0;">
-        <div class="spinner"></div>
-        <div>Conferindo registros e arquivos no disco...</div>
-      </div>`
-    );
-    if (!st.loading) load(view, st);
+    view.shell("Pendências", "", `<div class="fila-card fila-esqueleto" aria-label="Conferindo registros e arquivos"></div>`);
+    carregar(view, st);
     return;
   }
 
-  const rep = st.report;
-  const all = rep.itens || [];
-  const porTipo = rep.por_tipo || {};
-
-  // Uma linha por registro, com todas as pendências dele (a ordem do backend é mantida).
-  const records = [];
-  const byKey = new Map();
-  for (const it of all) {
-    const key = `${it.category}:${it.id}`;
-    let r = byKey.get(key);
-    if (!r) {
-      r = { category: it.category, id: it.id, titulo: it.titulo, ano: it.ano, tipo: it.tipo, issues: [] };
-      byKey.set(key, r);
-      records.push(r);
+  let fila = filaDe(st);
+  // aberto pela Home em um registro que só aparece em outro filtro
+  if (st.atual && !fila.some((r) => chaveDe(r) === st.atual)) {
+    const alvo = st.todos.find((r) => chaveDe(r) === st.atual);
+    if (alvo) {
+      st.tipo = alvo.faltas[0].tipo;
+      fila = filaDe(st);
     }
-    r.issues.push({ kind: it.kind, detalhe: it.detalhe });
+  }
+  let i = fila.findIndex((r) => chaveDe(r) === st.atual);
+  if (i < 0) i = Math.min(st.indice || 0, Math.max(0, fila.length - 1));
+  st.indice = i;
+  const item = fila[i];
+  st.atual = item ? chaveDe(item) : null;
+
+  const contagem = (t) => st.todos.filter((r) => r.faltas.some((f) => f.tipo === t)).length;
+  const filtros = [["todas", "Todas", st.todos.filter((r) => r.faltas.some((f) => f.tipo !== "so_link")).length], ...Object.entries(TIPOS).map(([t, [rotulo]]) => [t, rotulo, contagem(t)])]
+    .filter(([t, , n]) => n || t === "todas" || t === st.tipo)
+    .map(([t, rotulo, n]) => `<button type="button" class="fpill ${st.tipo === t ? "on" : ""}" aria-pressed="${st.tipo === t}" data-tipo="${t}">${rotulo} <b>${n}</b></button>`)
+    .join("");
+
+  let corpo;
+  if (!item) {
+    corpo = `<div class="hm-vazio">
+      <h2>${st.resolvidos ? "Fila zerada" : "Nenhuma pendência"}</h2>
+      <p>${st.tipo === "todas" ? "Seus registros têm comprovante e os dados essenciais." : "Nada neste filtro."}</p>
+      ${st.tipo === "todas" ? "" : `<button type="button" class="btn btn-secondary" data-tipo="todas">Ver todas as pendências</button>`}
+    </div>`;
+  } else {
+    const reg = st.registros.get(st.atual) || {};
+    const arquivo = item.faltas.find((f) => PEDE_ARQUIVO.has(f.tipo));
+    const outras = item.faltas.filter((f) => !PEDE_ARQUIVO.has(f.tipo));
+    const link = linkComprovante(reg);
+    const ondeMeta = [nomeCat(item.category), item.tipo, item.ano].filter(Boolean).join(", ");
+    corpo = `
+      <article class="fila-card">
+        <header>
+          <p class="fila-meta">${escapeHtml(ondeMeta)}</p>
+          <span class="fila-pos">${i + 1} de ${fila.length}</span>
+          <h3>${escapeHtml(item.titulo)}</h3>
+        </header>
+        ${arquivo ? `<button type="button" class="fila-solte" id="fila-solte" ${st.enviando ? "disabled" : ""}>
+            ${icone("upload", 24)}
+            <b>${st.enviando ? "Anexando…" : "Solte o PDF aqui"}</b>
+            <span>${st.enviando ? "" : "ou clique para escolher"}</span>
+          </button>
+          ${arquivo.tipo === "arquivo_ausente" ? `<p class="fila-aviso">${TIPOS.arquivo_ausente[1]}: <code>${escapeHtml(arquivo.detalhe || "")}</code></p>` : ""}` : ""}
+        ${outras.length ? `<p class="fila-falta">${outras.map((f) => TIPOS[f.tipo]?.[1] || f.tipo).join(". ")}.</p>` : ""}
+        <footer>
+          ${link ? `<button type="button" class="btn btn-secondary" id="fila-link">Abrir link</button>` : ""}
+          <button type="button" class="btn ${arquivo ? "btn-secondary" : "btn-primary"}" id="fila-editar">Editar registro</button>
+          <span class="fila-nav">
+            <button type="button" class="btn btn-secondary btn-icone" id="fila-antes" ${i === 0 ? "disabled" : ""} title="Anterior (←)" aria-label="Anterior">${icone("left")}</button>
+            <button type="button" class="btn btn-secondary" id="fila-pular" ${i >= fila.length - 1 ? "disabled" : ""} title="Próximo (→)">Pular</button>
+          </span>
+        </footer>
+      </article>
+      ${fila.length > 1 ? `<section class="hm-panel">
+        <header><h2>Na fila</h2>${TIPOS[st.tipo]?.[2] ? `<button type="button" class="hm-link" id="fila-lote">${TIPOS[st.tipo][3]}</button>` : ""}</header>
+        <ul class="hm-lista fila-lista">${fila.slice(0, st.mostrar || 8).map((r) => `<li><button type="button" class="hm-linha ${r === item ? "atual" : ""}" ${r === item ? 'aria-current="true"' : ""} data-ir-para="${escapeHtml(chaveDe(r))}">
+          <span class="hm-ano">${r.ano ?? ""}</span><span class="hm-corta">${escapeHtml(r.titulo)}</span><small>${r.faltas.map((f) => TIPOS[f.tipo]?.[0] || f.tipo).join(", ")}</small></button></li>`).join("")}</ul>
+        ${fila.length > (st.mostrar || 8) ? `<button type="button" class="hm-link hm-mais" id="fila-mais">Mostrar mais</button>` : ""}
+      </section>` : ""}`;
   }
 
-  // Contagem por categoria considerando o filtro de tipo
-  const byKind = st.kindFilter === "all"
-    ? records
-    : records.filter((r) => r.issues.some((i) => i.kind === st.kindFilter));
-  const catCounts = {};
-  for (const r of byKind) catCounts[r.category] = (catCounts[r.category] || 0) + 1;
-  if (st.catFilter !== "all" && !catCounts[st.catFilter]) st.catFilter = "all";
-
-  const q = st.query.trim().toLowerCase();
-  const filtered = byKind.filter((r) => {
-    if (st.catFilter !== "all" && r.category !== st.catFilter) return false;
-    if (!q) return true;
-    return [r.titulo, r.tipo, catName(r.category), String(r.ano ?? ""), String(r.id), ...r.issues.map((i) => i.detalhe)]
-      .some((s) => String(s || "").toLowerCase().includes(q));
-  });
-  const shown = filtered.slice(0, MAX_ROWS);
-
-  const tiles = KINDS.map(([k, icon, label]) => {
-    const n = porTipo[k] || 0;
-    const active = st.kindFilter === k;
-    return `<button type="button" class="pd-tile ${n ? "bad" : "good"} ${active ? "active" : ""}" data-kind="${k}" ${n ? "" : "disabled"} aria-pressed="${active}">
-      <b>${n.toLocaleString("pt-BR")}</b>
-      <span>${icon} ${escapeHtml(label)}</span>
-    </button>`;
-  }).join("");
-
-  const pills = Object.keys(catCounts).length > 1
-    ? `<div class="pd-pills">
-        <button type="button" class="filter-pill ${st.catFilter === "all" ? "active" : ""}" data-cat="all">
-          Todas as categorias <span class="badge">${byKind.length}</span>
-        </button>
-        ${Object.entries(catCounts)
-          .sort((a, b) => b[1] - a[1])
-          .map(([c, n]) => `<button type="button" class="filter-pill ${st.catFilter === c ? "active" : ""}" data-cat="${escapeHtml(c)}">
-            <span>${catIcon(c)}</span> ${escapeHtml(catName(c))} <span class="badge">${n}</span>
-          </button>`)
-          .join("")}
-      </div>`
-    : "";
-
-  const row = (r) => {
-    const meta = [catIcon(r.category) + " " + catName(r.category), r.ano ?? "sem ano", r.tipo]
-      .filter(Boolean)
-      .map((x) => escapeHtml(String(x)))
-      .join(" · ");
-    const chips = r.issues.map((i) => {
-      const k = KIND[i.kind] || { icon: "•", label: i.kind };
-      return `<span class="pd-chip" ${i.detalhe ? `title="${escapeHtml(i.detalhe)}"` : ""}>${k.icon} ${escapeHtml(k.label)}</span>`;
-    }).join("");
-    const details = r.issues
-      .filter((i) => i.detalhe)
-      .map((i) => `<div class="pd-detail mono" title="${escapeHtml(i.detalhe)}">${escapeHtml(i.detalhe)}</div>`)
-      .join("");
-    const tools = [...new Set(r.issues.map((i) => KIND[i.kind]?.tool).filter(Boolean))];
-    const fixBtns = tools
-      .map((t) => {
-        const k = Object.values(KIND).find((x) => x.tool === t);
-        return `<button type="button" class="btn btn-secondary btn-sm" data-fix="${t}">${k.toolLabel}</button>`;
-      })
-      .join("");
-    return `<tr>
-      <td>
-        <div class="pd-title">#${r.id} ${r.titulo === `Registro #${r.id}` ? `<em class="pd-untitled">(sem título)</em>` : escapeHtml(r.titulo)}</div>
-        <div class="pd-meta">${meta}</div>
-      </td>
-      <td>
-        <div class="pd-chips">${chips}</div>
-        ${details}
-      </td>
-      <td class="pd-actions-cell">
-        <div class="pd-actions">
-          <button type="button" class="btn btn-secondary btn-sm" data-open-record="${escapeHtml(r.category)}:${r.id}" title="Abrir o registro para editar">✏️ Abrir</button>
-          ${fixBtns}
-        </div>
-      </td>
-    </tr>`;
-  };
-
-  const activeKind = st.kindFilter !== "all" ? KIND[st.kindFilter] : null;
-  const bulkFix = activeKind?.tool
-    ? `<button type="button" class="btn btn-primary btn-sm" data-fix="${activeKind.tool}">${activeKind.toolLabel}</button>`
-    : "";
-
-  const body = all.length === 0
-    ? `<div class="empty-state" style="padding:40px 0; text-align:center;">
-        <div style="font-size:40px;">🎉</div>
-        <h3>Nenhuma pendência</h3>
-        <p style="color:var(--text-muted);">Todos os ${rep.total_registros.toLocaleString("pt-BR")} registros têm comprovante no disco e dados essenciais preenchidos.</p>
-      </div>`
-    : `<div class="pd-wrap">
-        <p class="pd-summary">
-          <b>${rep.registros_com_pendencia.toLocaleString("pt-BR")}</b> de ${rep.total_registros.toLocaleString("pt-BR")} registros têm alguma pendência.
-          Clique em um tipo para filtrar.
-        </p>
-        <div class="pd-tiles">${tiles}</div>
-
-        <div class="pd-toolbar">
-          <div class="pd-search">
-            <input type="search" id="pd-search" class="form-input" placeholder="Buscar por título, categoria, ano, arquivo…" value="${escapeHtml(st.query)}" aria-label="Buscar pendências" />
-          </div>
-          <div class="pd-toolbar-actions">
-            ${st.kindFilter !== "all" ? `<button type="button" class="btn btn-secondary btn-sm" data-kind="all">✕ Limpar filtro</button>` : ""}
-            ${bulkFix}
-            <button type="button" class="btn btn-secondary btn-sm" id="pd-rescan" title="Procurar pendências novamente">🔄 Reanalisar</button>
-          </div>
-        </div>
-
-        ${pills}
-
-        ${filtered.length === 0
-          ? `<p class="pd-empty">Nenhuma pendência com esses filtros.</p>`
-          : `<div class="tl-table"><table class="data-table pd-table">
-              <thead><tr><th>Registro</th><th>Pendências</th><th aria-label="Ações"></th></tr></thead>
-              <tbody>${shown.map(row).join("")}</tbody>
-            </table></div>
-            ${filtered.length > shown.length
-              ? `<p class="pd-more">Mostrando ${shown.length} de ${filtered.length.toLocaleString("pt-BR")}. Use os filtros ou a busca para ver as demais.</p>`
-              : ""}`}
-      </div>`;
-
-  view.shell(
-    "Painel de pendências",
-    "Registros sem comprovante, com arquivo ausente, artigos sem DOI ou Qualis e campos essenciais vazios.",
-    body
-  );
+  view.shell("Pendências", "", `<div class="fpills">${filtros}</div>${corpo}`);
 
   const el = view.el;
-  el.querySelectorAll("[data-kind]").forEach((b) =>
-    b.addEventListener("click", () => {
-      const k = b.dataset.kind;
-      st.kindFilter = st.kindFilter === k ? "all" : k;
-      renderPendenciasTool(view);
-    })
-  );
-  el.querySelectorAll("[data-cat]").forEach((b) =>
-    b.addEventListener("click", () => {
-      st.catFilter = b.dataset.cat;
-      renderPendenciasTool(view);
-    })
-  );
-  const search = el.querySelector("#pd-search");
-  search?.addEventListener("input", () => {
-    st.query = search.value;
-    const pos = search.selectionStart;
+  const ir = (n) => {
+    const r = fila[n];
+    if (!r) return;
+    st.atual = chaveDe(r);
     renderPendenciasTool(view);
-    const again = view.el.querySelector("#pd-search");
-    again?.focus();
-    again?.setSelectionRange(pos, pos);
+  };
+  const on = (id, fn) => el.querySelector(id)?.addEventListener("click", fn);
+  el.querySelectorAll("[data-tipo]").forEach((b) =>
+    b.addEventListener("click", () => {
+      st.tipo = b.dataset.tipo;
+      st.atual = null;
+      st.indice = 0;
+      st.mostrar = 8;
+      renderPendenciasTool(view);
+    })
+  );
+  el.querySelectorAll("[data-ir-para]").forEach((b) =>
+    b.addEventListener("click", () => {
+      st.atual = b.dataset.irPara;
+      renderPendenciasTool(view);
+      el.scrollTo?.({ top: 0 });
+    })
+  );
+  on("#fila-antes", () => ir(i - 1));
+  on("#fila-pular", () => ir(i + 1));
+  on("#fila-mais", () => {
+    st.mostrar = (st.mostrar || 8) + 20;
+    renderPendenciasTool(view);
   });
-  el.querySelector("#pd-rescan")?.addEventListener("click", () => {
+  on("#fila-editar", () => {
+    st.report = null; // ao voltar, a lista é refeita
+    view.openRecord?.(item.category, item.id);
+  });
+  on("#fila-link", () => api.openUrl(linkComprovante(st.registros.get(st.atual))).catch((e) => showToast(`Não foi possível abrir o link: ${e}`, "error")));
+  on("#fila-lote", () => {
     st.report = null;
-    renderPendenciasTool(view);
+    view.open(TIPOS[st.tipo][2] === "linker" ? "duplicatas" : TIPOS[st.tipo][2]);
   });
-  el.querySelectorAll("[data-fix]").forEach((b) =>
-    b.addEventListener("click", () => openFix(view, st, b.dataset.fix))
-  );
-  el.querySelectorAll("[data-open-record]").forEach((b) =>
-    b.addEventListener("click", () => {
-      const [cat, id] = b.dataset.openRecord.split(":");
-      st.report = null;
-      view.openRecord?.(cat, Number(id));
-    })
-  );
+  on("#fila-solte", async () => {
+    const caminho = await api.selectPdfFile();
+    if (caminho) anexar(view, st, item, [].concat(caminho));
+  });
+
+  // arquivos soltos em qualquer ponto da tela vão para o registro aberto (ver bindFileDrop em app.js)
+  const solte = el.querySelector("#fila-solte");
+  window._filaDrop = {
+    isOpen: () => Boolean(solte?.isConnected && solte.offsetParent && document.getElementById("record-modal-overlay").style.display !== "flex"),
+    accepts: () => !st.enviando,
+    setDragOver: (v) => solte.classList.toggle("sobre", v),
+    handleDroppedFiles: (caminhos) => !st.enviando && anexar(view, st, item, caminhos),
+  };
+  if (!st.teclado) {
+    st.teclado = true;
+    document.addEventListener("keydown", (e) => {
+      if (view.active !== TOOL_ID || !el.offsetParent || e.target.closest?.("input,select,textarea,dialog,[role=tablist]")) return;
+      if (document.querySelector('.modal-overlay[style*="flex"], .preview-drawer.open')) return;
+      if (e.key === "ArrowRight") el.querySelector("#fila-pular:not(:disabled)")?.click();
+      if (e.key === "ArrowLeft") el.querySelector("#fila-antes:not(:disabled)")?.click();
+    });
+  }
 }

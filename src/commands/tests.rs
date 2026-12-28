@@ -576,3 +576,82 @@ fn nivel_da_formacao_segue_a_subcategoria() {
         Some("Graduação")
     );
 }
+
+#[test]
+fn servidor_recusa_registro_invalido() {
+    let db = Mutex::new(crate::db::open_in_memory().unwrap());
+    let raiz = tempfile::tempdir().unwrap();
+    let criar = |cat: &str, d: Value| create_record_impl(&db, raiz.path(), cat, &d, None, None);
+
+    assert!(criar("eventos", json!({})).is_err());
+    assert!(criar(
+        "eventos",
+        json!({ "ano": 2024, "tipo": "X", "titulo": "  " })
+    )
+    .is_err());
+    // campo que a categoria não tem não conta como conteúdo, e nada fica gravado
+    assert!(criar("eventos", json!({ "ano": 2024, "titulo": "T" })).is_err());
+    assert!(criar("producoes", json!({ "ano": 2024, "disciplina": "D" })).is_err());
+    assert_eq!(
+        get_records_impl(&db, "eventos", None, None, None)
+            .unwrap()
+            .len(),
+        0
+    );
+    for (cat, campo) in [
+        ("producoes", "titulo"),
+        ("orientacoes", "aluno"),
+        ("atuacao", "instituicao"),
+        ("formacao", "descricao"),
+        ("bancas", "titulo"),
+    ] {
+        let r = criar(cat, json!({ "ano": 2024, campo: "T" }));
+        assert!(r.is_ok(), "{cat}: {:?}", r.err());
+    }
+    for ano in [json!(-5), json!(9999), json!("abc"), json!(2020.5)] {
+        let e = criar("eventos", json!({ "descricao": "E", "ano": ano })).unwrap_err();
+        assert!(e.starts_with("Ano inválido"), "{e}");
+    }
+    let e = criar("nada", json!({ "descricao": "E" })).unwrap_err();
+    assert_eq!(e, "Categoria inválida: 'nada'");
+    let e = get_records_impl(&db, "nada", None, None, None).unwrap_err();
+    assert_eq!(e, "Categoria inválida: 'nada'");
+
+    let a = criar(
+        "eventos",
+        json!({ "descricao": "100% digital", "ano": "2024" }),
+    )
+    .unwrap();
+    assert_eq!(a.ano, Some(2024));
+    criar(
+        "eventos",
+        json!({ "descricao": "Outro_evento!", "ano": null }),
+    )
+    .unwrap();
+    let buscar = |s: &str| {
+        get_records_impl(&db, "eventos", Some(s), None, None)
+            .unwrap()
+            .len()
+    };
+    assert_eq!(
+        [buscar("%"), buscar("_"), buscar("!"), buscar("t")],
+        [1, 1, 1, 2]
+    );
+
+    let mudar = |id, d: Value| update_record_impl(&db, raiz.path(), "eventos", id, &d, None, None);
+    assert!(mudar(a.id, json!({ "ano": 9999 })).is_err());
+    assert!(mudar(a.id, json!({ "descricao": "" })).is_err());
+    assert!(mudar(999, json!({ "ano": 2020 })).is_err());
+    assert_eq!(mudar(a.id, json!({ "ano": 2020 })).unwrap().ano, Some(2020));
+    let lote = json!({ "ano": -5 });
+    assert!(
+        batch_update_records_impl(&db, "eventos", &[a.id], None, None, None, Some(&lote)).is_err()
+    );
+
+    let excluir = |id| delete_record_impl(&db, raiz.path(), "eventos", id, false);
+    excluir(a.id).unwrap();
+    assert_eq!(
+        excluir(a.id).unwrap_err(),
+        format!("Registro {} não encontrado", a.id)
+    );
+}

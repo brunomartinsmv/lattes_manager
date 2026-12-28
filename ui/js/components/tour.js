@@ -8,126 +8,85 @@ const TOUR_STEPS = [
   {
     id: "welcome",
     target: null,
-    icon: "🚀",
-    title: "Bem-vindo ao Lattes Manager!",
-    body: `
-      <p>Organize todo o seu currículo acadêmico, vincule comprovantes em PDF/imagem e gere relatórios completos em poucos cliques.</p>
-      <div class="tour-checklist">
-        <div><b>1.</b> Importe seu <b>XML do Lattes</b> ou <b>arquivos em lote</b> para popular o banco rapidamente.</div>
-        <div><b>2.</b> Vincule comprovantes (você pode anexar <b>vários arquivos</b> por registro).</div>
-        <div><b>3.</b> Use as <b>Ferramentas</b> para baixar PDFs por DOI, cruzar dados com o XML e conferir pendências.</div>
-        <div><b>4.</b> Exporte o dossiê final em <b>Gerar comprovantes</b>.</div>
-      </div>
-    `,
-    tip: "Use as setas do teclado (← / →) ou os botões abaixo para navegar. Você pode repetir este tour quando quiser pelo menu lateral.",
+    title: "Bem-vindo ao Lattes Manager",
+    body: "<p>Organize seu currículo, anexe comprovantes e gere relatórios em PDF. Você pode rever este guia quando quiser em Configurações.</p>",
+  },
+  {
+    id: "home-tabs",
+    target: ".hm-tabs",
+    placement: "bottom",
+    title: "Tela inicial",
+    body: "<p>Acompanhe pendências, estatísticas, atalhos e alterações recentes nas abas do início.</p>",
   },
   {
     id: "import",
     target: "#btn-import-menu",
     placement: "bottom",
-    icon: "📥",
-    title: "Comece por aqui: Importar Dados",
-    body: `
-      <p>Na primeira instalação, o caminho mais rápido é clicar em <b>Importar</b>:</p>
-      <ul class="tour-list">
-        <li><b>🧬 XML do Lattes:</b> carrega seu currículo do CNPq, preenche seu perfil e abre uma árvore indentada para você escolher exatamente o que importar.</li>
-        <li><b>🗂️ Importação em lote:</b> arraste uma pasta ou vários PDFs/certificados de uma vez — o app classifica e sugere os campos.</li>
-        <li><b>⚡ Novo por DOI:</b> cole um DOI para preencher metadados e baixar o PDF de acesso aberto.</li>
-        <li><b>✨ Novo a partir de arquivo:</b> leia um único PDF ou imagem para preencher automaticamente.</li>
-      </ul>
-    `,
+    title: "Importar dados",
+    body: "<p>Traga o XML do Lattes, importe vários arquivos em lote ou adicione uma produção por DOI.</p>",
   },
   {
     id: "new-record",
     target: "#btn-new-record",
     placement: "bottom",
-    icon: "➕",
-    title: "Cadastro Manual e Múltiplos Comprovantes",
-    body: `
-      <p>Use <b>+ Novo Registro</b> (ou <kbd>Ctrl+N</kbd>) para adicionar qualquer atividade manualmente.</p>
-      <p>Você pode <b>arrastar vários arquivos</b> para dentro do formulário (ou direto sobre uma linha da tabela): todos ficam vinculados ao mesmo registro e são renomeados de forma descritiva automaticamente.</p>
-    `,
+    title: "Novo registro",
+    body: "<p>Cadastre atividades manualmente ou pressione <kbd>Ctrl+N</kbd>. Você pode anexar vários comprovantes no mesmo registro.</p>",
   },
   {
     id: "categories",
     target: ".sidebar-nav",
     placement: "right",
-    icon: "📚",
-    title: "Categorias do Currículo",
-    body: `
-      <p>Navegue entre todas as áreas do seu currículo: <b>Dados Gerais</b>, <b>Formação</b>, <b>Atuação Profissional</b>, <b>Projetos</b>, <b>Produções</b>, <b>Patentes</b>, <b>Inovação</b>, <b>Educação e C&amp;T</b>, <b>Eventos</b>, <b>Orientações</b> e <b>Bancas</b>.</p>
-      <p>Em cada tabela você pode filtrar por ano/subcategoria, visualizar PDFs lado a lado e <b>alterar múltiplos registros em lote</b>.</p>
-    `,
+    title: "Categorias do currículo",
+    body: "<p>Navegue pelas seções do currículo no menu lateral. Cada categoria tem filtros, busca e edição em lote.</p>",
   },
   {
     id: "search",
-    target: "#input-search",
+    target: "#filter-bar .fb-search-input",
     placement: "bottom",
-    icon: "🔍",
-    title: "Busca Rápida (Ctrl+K)",
-    body: `
-      <p>Pesquise por título, instituição, revista, aluno, ano ou DOI — a busca ignora acentos e maiúsculas.</p>
-      <p>Pressione <kbd>Ctrl+K</kbd> de qualquer tela para ir direto para o campo de busca.</p>
-    `,
+    title: "Busca na categoria",
+    body: "<p>Filtre por título, revista, aluno, ano ou DOI sem diferenciar acentos. Pressione <kbd>Ctrl+K</kbd> para ir direto à busca.</p>",
   },
   {
     id: "charts",
     target: "#nav-graficos",
     placement: "right",
-    icon: "📈",
-    title: "Indicadores e Gráficos",
-    body: `
-      <p>Acompanhe sua produção ao longo dos anos, distribuição por <b>Qualis</b>, citações, taxa de cobertura de comprovantes e exporte painéis visuais.</p>
-    `,
+    title: "Indicadores",
+    body: "<p>Veja gráficos da sua produção por ano, tipo, Qualis e cobertura de comprovantes.</p>",
   },
   {
     id: "tools",
     target: "#nav-ferramentas",
     placement: "right",
-    icon: "🧰",
-    title: "Ferramentas Inteligentes",
-    body: `
-      <p>Organizadas em 4 classes para facilitar a manutenção do seu currículo:</p>
-      <ul class="tour-list">
-        <li><b>🔄 Sincronização &amp; Comparação:</b> Checagem Cruzada (BD × XML), Lattes Time Machine e artigos do Scholar ausentes.</li>
-        <li><b>📚 Produções &amp; Métricas:</b> citações Google Scholar, extração de DOI, download em lote de PDFs e Qualis.</li>
-        <li><b>📂 Comprovantes &amp; Pastas:</b> Vassoura de Comprovantes, Auditoria de Pastas e links inválidos.</li>
-        <li><b>✨ Padronização &amp; Backup:</b> padronizar textos, formatador ABNT/Vancouver e Cofre Portátil (.zip).</li>
-      </ul>
-    `,
+    title: "Ferramentas",
+    body: "<p>Extraia DOIs, baixe PDFs abertos, padronize textos, confira arquivos e faça backups.</p>",
   },
   {
     id: "subfolders",
     target: "#nav-subpastas",
     placement: "right",
-    icon: "📁",
-    title: "Subpastas Organizadas no Disco",
-    body: `
-      <p>Cada tipo/subcategoria é mapeado para uma subpasta real no seu computador. Ao anexar um comprovante, o app copia e organiza tudo automaticamente no diretório correto.</p>
-    `,
+    title: "Subpastas",
+    body: "<p>Cada tipo salva os comprovantes na subpasta configurada para ele.</p>",
   },
   {
     id: "report",
     target: "#btn-report",
     placement: "bottom",
-    icon: "📑",
-    title: "Gerar Comprovantes em PDF",
-    body: `
-      <p>Precisa entregar um dossiê para progressão funcional, concurso ou relatório anual?</p>
-      <p>Clique em <b>Gerar comprovantes</b> para montar um <b>PDF único</b> com capa, sumário clicável, índice numerado e todos os comprovantes filtrados pelo período desejado.</p>
-    `,
+    title: "Gerar comprovantes",
+    body: "<p>Monte um PDF único com capa, sumário e os comprovantes do período escolhido.</p>",
+  },
+  {
+    id: "mobile-nav",
+    target: "#barra-inferior",
+    placement: "top",
+    title: "Menu principal",
+    body: "<p>Use a barra inferior para navegar entre Home, Currículo, Ferramentas e Configurações.</p>",
   },
   {
     id: "settings-finish",
-    target: "#nav-tour",
+    target: "#nav-configuracoes",
     placement: "right",
-    icon: "🧭",
-    title: "Tudo pronto! Recomece quando quiser",
-    body: `
-      <p>Em <b>⚙️ Configurações</b> você pode escolher a pasta de dados, criar categorias personalizadas e ajustar a aparência do app.</p>
-      <p>Sempre que quiser rever este guia passo a passo, basta clicar no botão <b>🧭 Tour</b> aqui na barra lateral.</p>
-    `,
-    tip: "Dica: comece clicando em Importar › XML do Lattes no canto superior direito!",
+    title: "Configurações",
+    body: "<p>Troque a pasta de dados, ajuste a aparência e personalize as categorias aqui. Para rever este guia, use a opção Rever o tour.</p>",
   },
 ];
 
@@ -136,6 +95,7 @@ export class AppTour {
     this.onBeforeStart = onBeforeStart;
     this.active = false;
     this.index = 0;
+    this.steps = TOUR_STEPS;
     this.root = null;
     this.backdrop = null;
     this.spotlight = null;
@@ -177,9 +137,7 @@ export class AppTour {
       <div class="tour-backdrop" id="tour-backdrop"></div>
       <div class="tour-spotlight" id="tour-spotlight"></div>
       <div class="tour-card" id="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title">
-        <div class="tour-progress-track"><div class="tour-progress-fill" id="tour-progress-fill"></div></div>
         <div class="tour-card-head">
-          <span class="tour-step-icon" id="tour-step-icon"></span>
           <div class="tour-head-meta">
             <span class="tour-step-counter" id="tour-step-counter"></span>
             <h3 class="tour-title" id="tour-title"></h3>
@@ -192,8 +150,8 @@ export class AppTour {
           <button type="button" class="tour-skip-btn" id="tour-skip-btn">Pular tour</button>
           <div class="tour-dots" id="tour-dots"></div>
           <div class="tour-nav-btns">
-            <button type="button" class="btn btn-secondary btn-sm" id="tour-prev-btn">← Anterior</button>
-            <button type="button" class="btn btn-primary btn-sm" id="tour-next-btn">Próximo →</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="tour-prev-btn">Anterior</button>
+            <button type="button" class="btn btn-primary btn-sm" id="tour-next-btn">Próximo</button>
           </div>
         </div>
       </div>
@@ -212,6 +170,10 @@ export class AppTour {
     this.backdrop.addEventListener("click", () => this.finish());
   }
 
+  getVisibleSteps() {
+    return TOUR_STEPS.filter((step) => !step.target || Boolean(this.resolveTarget(step)));
+  }
+
   async start(stepIndex = 0) {
     if (typeof this.onBeforeStart === "function") {
       try {
@@ -221,8 +183,10 @@ export class AppTour {
       }
     }
     this.ensureDom();
+    this.steps = this.getVisibleSteps();
+    if (!this.steps.length) return;
     this.active = true;
-    this.index = Math.max(0, Math.min(stepIndex, TOUR_STEPS.length - 1));
+    this.index = Math.max(0, Math.min(stepIndex, this.steps.length - 1));
     this.root.classList.add("open");
     window.addEventListener("keydown", this._onKeyDown, true);
     window.addEventListener("resize", this._onResize);
@@ -231,19 +195,26 @@ export class AppTour {
   }
 
   prev() {
-    if (this.index > 0) {
-      this.index -= 1;
-      this.renderStep();
+    for (let i = this.index - 1; i >= 0; i--) {
+      const step = this.steps[i];
+      if (!step.target || this.resolveTarget(step)) {
+        this.index = i;
+        this.renderStep();
+        return;
+      }
     }
   }
 
   next() {
-    if (this.index < TOUR_STEPS.length - 1) {
-      this.index += 1;
-      this.renderStep();
-    } else {
-      this.finish();
+    for (let i = this.index + 1; i < this.steps.length; i++) {
+      const step = this.steps[i];
+      if (!step.target || this.resolveTarget(step)) {
+        this.index = i;
+        this.renderStep();
+        return;
+      }
     }
+    this.finish();
   }
 
   finish() {
@@ -275,19 +246,19 @@ export class AppTour {
     if (!step?.target) return null;
     const el = document.querySelector(step.target);
     if (!el) return null;
+    const style = window.getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) return null;
     const r = el.getBoundingClientRect();
-    if (r.width === 0 && r.height === 0) return null;
+    if (r.width <= 0 || r.height <= 0) return null;
+    if (r.right <= 0 || r.left >= window.innerWidth) return null;
     return el;
   }
 
   renderStep() {
-    const step = TOUR_STEPS[this.index];
+    const step = this.steps[this.index];
     if (!step || !this.root) return;
 
-    const total = TOUR_STEPS.length;
-    const pct = Math.round(((this.index + 1) / total) * 100);
-    this.root.querySelector("#tour-progress-fill").style.width = `${pct}%`;
-    this.root.querySelector("#tour-step-icon").textContent = step.icon;
+    const total = this.steps.length;
     this.root.querySelector("#tour-step-counter").textContent = `Passo ${this.index + 1} de ${total}`;
     this.root.querySelector("#tour-title").textContent = step.title;
     this.root.querySelector("#tour-card-body").innerHTML = step.body;
@@ -303,10 +274,10 @@ export class AppTour {
     const prevBtn = this.root.querySelector("#tour-prev-btn");
     const nextBtn = this.root.querySelector("#tour-next-btn");
     prevBtn.style.visibility = this.index === 0 ? "hidden" : "visible";
-    nextBtn.textContent = this.index === total - 1 ? "Concluir Tour ✓" : "Próximo →";
+    nextBtn.textContent = this.index === total - 1 ? "Concluir" : "Próximo";
 
     const dotsEl = this.root.querySelector("#tour-dots");
-    dotsEl.innerHTML = TOUR_STEPS.map(
+    dotsEl.innerHTML = this.steps.map(
       (_, i) => `<button type="button" class="tour-dot ${i === this.index ? "active" : i < this.index ? "done" : ""}" data-tour-dot="${i}" title="Ir para o passo ${i + 1}"></button>`
     ).join("");
     dotsEl.querySelectorAll("[data-tour-dot]").forEach((d) =>
@@ -330,7 +301,7 @@ export class AppTour {
 
   positionCurrent() {
     if (!this.active || !this.root) return;
-    const step = TOUR_STEPS[this.index];
+    const step = this.steps[this.index];
     const el = this.resolveTarget(step);
     const vw = window.innerWidth;
     const vh = window.innerHeight;
@@ -352,7 +323,9 @@ export class AppTour {
     const rect = el.getBoundingClientRect();
     const sx = Math.max(4, rect.left - pad);
     const sy = Math.max(4, rect.top - pad);
-    const sw = Math.min(vw - sx - 4, rect.width + pad * 2);
+    // Item do menu: o destaque não passa da borda do menu.
+    const limite = el.closest(".sidebar")?.getBoundingClientRect().right ?? vw;
+    const sw = Math.min(limite - sx - 4, rect.width + pad * 2);
     const sh = Math.min(vh - sy - 4, rect.height + pad * 2);
 
     this.spotlight.style.left = `${sx}px`;

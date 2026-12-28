@@ -100,15 +100,14 @@ pub fn keys(conn: &Connection) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Contagem `(total, com_comprovante)` por chave de categoria personalizada.
+/// Contagem `(total, com_arquivo)` por chave de categoria personalizada.
 pub fn counts_with_files(conn: &Connection) -> std::collections::HashMap<String, (i64, i64)> {
-    // com comprovante: arquivo anexado ou link (URL/DOI)
     let sql = format!(
         "SELECT c.key, COUNT(r.id), COUNT(CASE WHEN r.id IS NOT NULL AND {} THEN 1 END)
          FROM custom_categories c
          LEFT JOIN custom_records r ON r.category = c.key
          GROUP BY c.key",
-        crate::db::queries::sql_tem_comprovante("r.")
+        crate::db::queries::sql_tem_arquivo("r.")
     );
     let Ok(mut st) = conn.prepare(&sql) else {
         return std::collections::HashMap::new();
@@ -487,10 +486,8 @@ pub fn update(
     let path = new_path.or_else(|| pick_s("path", e.path.clone()));
     let identifier = if data.get("identifier").is_some() {
         json_str(data, "identifier")
-    } else if file.is_some() && e.file != file {
-        file.clone()
     } else {
-        e.identifier.clone()
+        crate::db::queries::identificador_apos_anexo(e.identifier.clone(), &e.file, &file, data)
     };
     let ano = if data.get("ano").is_some() {
         json_i64(data, "ano")

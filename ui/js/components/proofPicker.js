@@ -64,13 +64,6 @@ export class ProofPickerModal {
     const dz = this.overlay?.querySelector("#pp-file-dropzone");
     if (dz) {
       dz.classList.toggle("drag-over", isOver);
-      if (isOver) {
-        dz.style.borderColor = "var(--primary)";
-        dz.style.backgroundColor = "var(--primary-light, rgba(99, 102, 241, 0.08))";
-      } else {
-        dz.style.borderColor = "";
-        dz.style.backgroundColor = "";
-      }
     }
   }
 
@@ -95,7 +88,7 @@ export class ProofPickerModal {
     if (!paths || !paths.length) return;
     const okFiles = paths.filter((p) => /\.(pdf|png|jpe?g|docx?|xlsx?)$/i.test(p));
     if (!okFiles.length) {
-      showToast("Por favor, solte um arquivo PDF, imagem ou documento válido.", "info", 3000);
+      showToast("Envie um PDF, imagem ou documento compatível.", "info", 3000);
       return;
     }
     await this.handlePickedPath(okFiles[0]);
@@ -122,7 +115,7 @@ export class ProofPickerModal {
         if (!r.path || !String(r.path).trim()) continue;
         const norm = String(r.path).trim().toLowerCase().replace(/\//g, "\\");
         const title = r.disciplina || r.titulo || r.descricao || `Registro #${r.id}`;
-        const meta = [r.curso, r.journal, r.tipo, r.ano].filter(Boolean).join(" · ");
+        const meta = [r.curso, r.journal, r.tipo, r.ano].filter(Boolean).join(", ");
 
         if (!map.has(norm)) {
           const file = r.file || r.path.split(/[\\/]/).pop();
@@ -174,98 +167,96 @@ export class ProofPickerModal {
   render() {
     const isBulk = this.targetRecords.length > 1;
     const catSchema = this.currentCategory ? CATEGORY_SCHEMAS[this.currentCategory] : null;
-    const catName = catSchema?.name || catSchema?.group || "Categoria Atual";
+    const catName = catSchema?.name || catSchema?.group || "Categoria atual";
 
     const catCount = this.allProofItems.filter((i) => i.category === this.currentCategory).length;
     const totalCount = this.allProofItems.length;
 
-    let title = "Vincular Comprovante Existente";
-    let subtitle = "Selecione um arquivo já anexado para compartilhar o mesmo link sem duplicar o arquivo no disco.";
+    let title = "Vincular comprovante existente";
+    let subtitle = "Reutilize um arquivo já salvo sem duplicar no disco.";
     if (isBulk) {
-      title = `Vincular Mesmo Comprovante a ${this.targetRecords.length} Registros`;
-      subtitle = `O mesmo arquivo será vinculado a todos os ${this.targetRecords.length} registros selecionados. No relatório, a página será impressa apenas uma vez.`;
+      title = `Vincular comprovante a ${this.targetRecords.length} registros`;
+      subtitle = `O mesmo arquivo será vinculado aos ${this.targetRecords.length} registros e entra uma única vez no relatório.`;
     } else if (this.targetRecords.length === 1) {
       const r = this.targetRecords[0];
       const rTitle = r.disciplina || r.titulo || r.descricao || `Registro #${r.id}`;
-      title = `Vincular Comprovante — ${escapeHtml(rTitle)}`;
+      title = `Vincular comprovante: ${escapeHtml(rTitle)}`;
     }
 
     const items = this.getFilteredItems();
     const destFolder = this.getDestinationFolder();
-    const destLabel = destFolder ? `Destino: ${destFolder}` : "Destino: selecionado automaticamente pelo Tipo";
+    const destLabel = destFolder ? `Destino: ${destFolder}` : "Destino definido pelo tipo";
 
     this.overlay.innerHTML = `
       <div class="modal-dialog proof-picker-dialog">
         <header class="modal-header">
           <div>
-            <h2 style="font-size: 16px; font-weight: 700;">🔗 ${title}</h2>
-            <p class="modal-subtitle" style="font-size: 12.5px; color: var(--text-muted); margin-top: 3px;">
+            <h2 style="font-size:var(--t-l); font-weight:600;">${title}</h2>
+            <p class="modal-subtitle" style="font-size:var(--t-s); color: var(--text-muted); margin-top: 3px;">
               ${subtitle}
             </p>
           </div>
           <button type="button" class="btn-close" id="pp-close" aria-label="Fechar">&times;</button>
         </header>
 
-        <!-- Campo Drag/Drop e Seleção de Arquivo (semelhante ao Novo Registro) -->
-        <div class="attachment-section" style="padding: 14px 20px 12px; border-bottom: 1px solid var(--border-light); background: var(--surface-1);">
+        <div class="attachment-section" style="padding: 12px 16px 12px; border-bottom: 1px solid var(--border-light); background: var(--surface-1);">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-            <label class="form-label" style="margin:0; font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted);">
-              Comprovantes / Documentos Anexos
+            <label class="form-label" style="margin:0; font-size:var(--t-s); font-weight:600; color:var(--text-muted);">
+              Novo arquivo
             </label>
           </div>
 
-          <div id="pp-file-dropzone" class="file-dropzone" style="border: 2px dashed var(--border-subtle); border-radius: var(--radius-md); padding: 14px 18px; background-color: var(--surface-bg); transition: all 0.2s ease;">
+          <div id="pp-file-dropzone" class="file-dropzone" style="border: 2px dashed var(--border-subtle); border-radius: var(--radius-md); padding: 12px 16px; background-color: var(--surface-bg);">
             <div id="pp-file-unselected" class="file-unselected" style="display:flex; flex-direction:column; align-items:center; text-align:center; gap:8px;">
-              <span class="file-icon" style="font-size:24px;">📎</span>
               <div class="file-prompt">
-                <span class="file-prompt-main" style="font-size:13px; font-weight:600; color:var(--text-primary);">
-                  Adicione comprovantes — ou arraste arquivos para cá
+                <span class="file-prompt-main" style="font-size:var(--t-m); font-weight:600; color:var(--text-primary);">
+                  Solte um arquivo aqui
                 </span>
-                <span class="file-prompt-sub" id="pp-target-subfolder-path" style="font-size:11px; color:var(--text-muted); margin-top:2px;">
+                <span class="file-prompt-sub" id="pp-target-subfolder-path" style="font-size:var(--t-s); color:var(--text-muted); margin-top:2px;">
                   ${escapeHtml(destLabel)}
                 </span>
               </div>
               <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 4px;">
-                <button type="button" id="pp-btn-select-file" class="btn btn-secondary btn-sm" style="display:inline-flex; align-items:center; gap:6px; font-weight:600;">
-                  <span>+</span> Selecionar Arquivos...
+                <button type="button" id="pp-btn-select-file" class="btn btn-secondary btn-sm">
+                  Escolher arquivo
                 </button>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Seção de Busca e Vínculo a Comprovantes Existentes -->
-        <div style="padding: 12px 20px 0; border-bottom: 1px solid var(--border-light); background: var(--surface-1);">
+        <div style="padding: 12px 16px 0; border-bottom: 1px solid var(--border-light); background: var(--surface-1);">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-            <label class="form-label" style="margin:0; font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted);">
-              Ou vincular a um comprovante já existente (${totalCount})
+            <label class="form-label" style="margin:0; font-size:var(--t-s); font-weight:600; color:var(--text-muted);">
+              Comprovantes já enviados (${totalCount})
             </label>
           </div>
 
-          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+          <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
             <div style="flex: 1; min-width: 220px; position: relative;">
-              <input type="text" id="pp-search-input" class="form-input" style="width: 100%; padding-left: 32px;"
-                     placeholder="Buscar comprovante existente por arquivo, disciplina, título, ano..." value="${escapeHtml(this.searchTerm)}" />
-              <span style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); opacity: 0.5;">🔍</span>
+              <input type="text" id="pp-search-input" class="form-input" style="width: 100%;"
+                     placeholder="Buscar por arquivo, título ou ano" value="${escapeHtml(this.searchTerm)}" />
             </div>
           </div>
 
-          <div style="display: flex; gap: 6px; margin-top: 10px; padding-bottom: 8px;">
-            ${this.currentCategory ? `
-              <button type="button" class="btn btn-sm ${this.activeFilter === "category" ? "btn-primary" : "btn-secondary"}" id="pp-filter-cat">
-                ${escapeHtml(catName)} (${catCount})
+          <div style="display: flex; gap: 8px; margin-top: 12px; padding-bottom: 8px;">
+            <div class="seg" role="group" aria-label="Filtrar comprovantes">
+              ${this.currentCategory ? `
+                <button type="button" class="${this.activeFilter === "category" ? "on" : ""}" id="pp-filter-cat">
+                  ${escapeHtml(catName)} (${catCount})
+                </button>
+              ` : ""}
+              <button type="button" class="${this.activeFilter === "all" ? "on" : ""}" id="pp-filter-all">
+                Todos (${totalCount})
               </button>
-            ` : ""}
-            <button type="button" class="btn btn-sm ${this.activeFilter === "all" ? "btn-primary" : "btn-secondary"}" id="pp-filter-all">
-              Todos os comprovantes (${totalCount})
-            </button>
+            </div>
           </div>
         </div>
 
         <div class="pp-body">
           ${items.length === 0 ? `
-            <div class="chart-empty" style="padding: 40px 20px; text-align: center;">
-              Nenhum comprovante encontrado com os filtros atuais.
+            <div class="chart-empty" style="padding: 48px 16px; text-align: center;">
+              Nenhum comprovante corresponde à busca. Limpe o filtro ou envie um arquivo acima.
             </div>
           ` : `
             <div style="display: flex; flex-direction: column; gap: 8px;">
@@ -278,25 +269,25 @@ export class ProofPickerModal {
                       <div class="pp-file-name" title="${escapeHtml(it.file)}">${escapeHtml(it.file)}</div>
                       <div class="pp-file-path" title="${escapeHtml(it.path)}">${escapeHtml(it.path)}</div>
                       <div class="pp-used-by">
-                        <span style="font-size: 11px; color: var(--text-muted); align-self: center;">Vinculado a:</span>
+                        <span style="font-size:var(--t-s); color: var(--text-muted); align-self: center;">Vinculado a:</span>
                         ${it.records.slice(0, 3).map(r => `
-                          <span class="pp-pill" title="${escapeHtml(r.title)} · ${escapeHtml(r.meta)}">
-                            ${escapeHtml(r.title)} (${r.ano || "—"})
+                          <span class="pp-pill" title="${escapeHtml(r.title)}${r.meta ? `, ${escapeHtml(r.meta)}` : ""}">
+                            ${escapeHtml(r.title)}${r.ano ? ` (${r.ano})` : ""}
                           </span>
                         `).join("")}
                         ${it.records.length > 3 ? `
                           <span class="pp-pill" style="background: var(--surface-2); font-weight: 600;">
-                            +${it.records.length - 3} outros
+                            mais ${it.records.length - 3}
                           </span>
                         ` : ""}
                       </div>
                     </div>
                     <div class="pp-actions">
-                      <button type="button" class="btn btn-secondary btn-sm" data-action="preview" data-idx="${idx}" title="Visualizar este arquivo">
-                        👁 Visualizar
+                      <button type="button" class="btn btn-secondary btn-sm" data-action="preview" data-idx="${idx}" title="Ver arquivo">
+                        Ver
                       </button>
-                      <button type="button" class="btn btn-primary btn-sm" data-action="choose" data-idx="${idx}">
-                        ✓ Vincular este
+                      <button type="button" class="btn btn-secondary btn-sm" data-action="choose" data-idx="${idx}">
+                        Vincular
                       </button>
                     </div>
                   </div>
@@ -306,9 +297,9 @@ export class ProofPickerModal {
           `}
         </div>
 
-        <footer class="modal-footer" style="padding: 10px 20px;">
-          <div style="font-size: 12px; color: var(--text-muted); flex: 1;">
-            💡 O link do arquivo será compartilhado e no relatório final (PDF) as páginas repetidas serão unificadas automaticamente.
+        <footer class="modal-footer" style="padding: 8px 16px;">
+          <div style="font-size:var(--t-s); color: var(--text-muted); flex: 1;">
+            O arquivo é compartilhado e aparece uma só vez no PDF final.
           </div>
           <button type="button" class="btn btn-secondary" id="pp-btn-cancel">Fechar</button>
         </footer>
@@ -422,8 +413,8 @@ export class ProofPickerModal {
         await api.applyFileLinks(links);
         showToast(
           this.targetRecords.length === 1
-            ? `✓ Comprovante vinculado com sucesso!`
-            : `✓ Mesmo comprovante vinculado a ${this.targetRecords.length} registros!`,
+            ? "Comprovante vinculado."
+            : `Comprovante vinculado a ${this.targetRecords.length} registros.`,
           "success",
           4000
         );

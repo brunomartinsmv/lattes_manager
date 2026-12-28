@@ -2,8 +2,9 @@
 
 import { api } from "../api.js";
 import { escapeHtml, showToast } from "../utils.js";
-import { parseDate } from "./tools.js";
+import { parseDate } from "../datas.js";
 import { bindPrivacyButtons, privacyButtonHtml } from "../privacy.js";
+import { icone } from "../icons.js";
 
 /** Campos de data do perfil (sempre dd/mm/aaaa). */
 export const DATE_FIELDS = new Set(["data_nascimento", "admissao", "atualizacao"]);
@@ -200,36 +201,30 @@ export class ProfilePanel {
               aria-expanded="${String(this.photoMenuOpen)}"
               title="Opções de foto de perfil"
             >
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 20h9"></path>
-                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
-              </svg>
+              ${icone("edit", 16)}
             </button>
             ${this.photoPopoverHtml()}
           </div>
           <div class="pf-id">
             <h2>${escapeHtml(v.nome || "Seu perfil")}</h2>
-            <p>${escapeHtml([v.cargo, v.departamento || v.unidade, v.instituicao].filter(Boolean).join(" · ") || "Preencha seus dados — eles alimentam a capa dos comprovantes")}</p>
+            <p>${escapeHtml([v.cargo, v.departamento || v.unidade, v.instituicao].filter(Boolean).join(", ") || "Preencha seus dados para a capa dos comprovantes.")}</p>
             <div class="pf-tags">
-              <span>${filled}/${PROFILE_FIELDS.length} campos preenchidos</span>
-              <span class="pf-tag-cover">📑 ${nCapa} na capa dos comprovantes</span>
-              ${v.email ? `<span>✉️ <span class="sens">${escapeHtml(v.email)}</span></span>` : ""}
+              <span class="pf-tag-cover">${nCapa} na capa dos comprovantes</span>
             </div>
           </div>
           <div class="pf-actions">
             ${privacyButtonHtml()}
-            <button type="button" class="btn btn-secondary btn-sm" data-pf="xml" title="Preenche os campos vazios com os dados do XML do Lattes">🧬 Importar do XML</button>
-            <button type="button" class="btn btn-primary btn-sm" data-pf="save">💾 Salvar perfil</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-pf="xml" title="Preenche campos vazios com o XML do Lattes">Importar do XML</button>
+            <button type="button" class="btn btn-primary btn-sm" data-pf="save">Salvar perfil</button>
           </div>
         </div>
-        <div class="pf-mode-bar" role="toolbar" aria-label="Exibição de Dados Gerais">
+        <div class="pf-mode-bar" role="toolbar" aria-label="Exibição de Dados gerais">
           <div class="pf-mode-tabs" role="tablist">
-            <button type="button" role="tab" aria-selected="${this.mode === "profile"}" class="pf-mode-tab ${this.mode === "profile" ? "on" : ""}" data-pf-mode="profile">👤 Ficha Cadastral <span class="pf-tab-count">${filled}/${PROFILE_FIELDS.length}</span></button>
-            <button type="button" role="tab" aria-selected="${this.mode === "records"}" class="pf-mode-tab ${this.mode === "records" ? "on" : ""}" data-pf-mode="records">📋 Tabela de Registros <span class="pf-rec-count">${this.recordsCount}</span></button>
+            <button type="button" role="tab" aria-selected="${this.mode === "profile"}" class="pf-mode-tab ${this.mode === "profile" ? "on" : ""}" data-pf-mode="profile">Ficha cadastral <span class="pf-tab-count">${filled}/${PROFILE_FIELDS.length}</span></button>
+            <button type="button" role="tab" aria-selected="${this.mode === "records"}" class="pf-mode-tab ${this.mode === "records" ? "on" : ""}" data-pf-mode="records">Registros <span class="pf-rec-count">${this.recordsCount}</span></button>
           </div>
-          <button type="button" class="btn btn-primary btn-sm pf-new-btn" data-pf="new-record">+ Novo Registro</button>
         </div>
-        <p class="pf-hint">Marque <b>📑</b> nos campos que devem aparecer na capa do PDF de comprovantes. Dados sensíveis (🔒) ficam ocultos na tela até você clicar em "Mostrar dados sensíveis" e voltam a ficar ocultos a cada abertura do app; CPF, RG e nascimento também ficam fora da capa por padrão. Tudo é guardado só neste computador.</p>
+        <p class="pf-hint">O ícone ao lado do campo inclui o dado na capa dos comprovantes.</p>
         <div class="pf-groups">
           ${groups
           .map(
@@ -237,10 +232,10 @@ export class ProfilePanel {
               ${PROFILE_FIELDS.filter((f) => f[2] === g)
                 .map(
                   ([k, label, , , sens]) => `<label class="pf-field ${sens ? "pf-sens" : ""}">
-                    <span class="pf-lbl">${escapeHtml(label)}${sens ? ' <i title="Dado sensível">🔒</i>' : ""}</span>
+                    <span class="pf-lbl">${escapeHtml(label)}</span>
                     <div class="pf-inp">
                       <input class="form-input ${DATE_FIELDS.has(k) ? "pf-date" : ""} ${sens ? "sens" : ""}" data-k="${k}" ${sens ? 'autocomplete="off" spellcheck="false"' : ""} value="${escapeHtml(v[k] || "")}" ${DATE_FIELDS.has(k) ? 'placeholder="dd/mm/aaaa" inputmode="numeric" maxlength="24" title="Data no formato dd/mm/aaaa"' : ""}/>
-                      ${k === "nome" ? '<span class="pf-inc fixed" title="O nome sempre aparece na capa">📑</span>' : `<button type="button" class="pf-inc ${p.include[k] ? "on" : ""}" data-inc="${k}" title="Incluir na capa dos comprovantes">📑</button>`}
+                      ${k === "nome" ? '' : `<button type="button" class="pf-inc ${p.include[k] ? "on" : ""}" data-inc="${k}" title="Incluir na capa dos comprovantes">${icone("doc", 16)}</button>`}
                     </div>
                   </label>`
                 )
@@ -251,35 +246,25 @@ export class ProfilePanel {
           <section class="pf-group"><h3>Resumo do currículo</h3>
             <div class="pf-inp pf-resumo">
               <textarea class="form-textarea" data-k="resumo" rows="5">${escapeHtml(v.resumo || "")}</textarea>
-              <button type="button" class="pf-inc ${p.include.resumo ? "on" : ""}" data-inc="resumo" title="Incluir página com o resumo">📑</button>
+              <button type="button" class="pf-inc ${p.include.resumo ? "on" : ""}" data-inc="resumo" title="Incluir página com o resumo">${icone("doc", 16)}</button>
             </div>
           </section>
-          <section class="pf-group"><h3>Campos extras <span class="muted">— qualquer informação adicional</span></h3>
+          <section class="pf-group"><h3>Campos extras</h3>
             <div class="pf-extras">
               ${p.extras
           .map(
             (x, i) => `<div class="pf-extra">
                   <input class="form-input" data-x="${i}" data-xk="label" placeholder="Rótulo, ex.: Portaria de nomeação" value="${escapeHtml(x.label || "")}"/>
                   <input class="form-input" data-x="${i}" data-xk="value" placeholder="Valor" value="${escapeHtml(x.value || "")}"/>
-                  <button type="button" class="pf-inc ${x.include ? "on" : ""}" data-xinc="${i}" title="Incluir na capa">📑</button>
+                  <button type="button" class="pf-inc ${x.include ? "on" : ""}" data-xinc="${i}" title="Incluir na capa">${icone("doc", 16)}</button>
                   <button type="button" class="pf-rm" data-xrm="${i}" title="Remover">&times;</button></div>`
           )
           .join("")}
-              <button type="button" class="btn btn-secondary btn-sm" data-pf="extra">+ Adicionar campo</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-pf="extra">Adicionar campo</button>
             </div>
           </section>
         </div>
-      </div>
-      ${this.mode === "profile"
-        ? ""
-        : `<div class="pf-records-bar">
-            <div class="pf-records-title">
-              <strong>🗂️ Registros e Comprovantes — Dados Gerais</strong>
-              <small>Identificação, Endereço, Licenças, Idiomas, Prêmios e títulos, Texto inicial e Outras informações relevantes</small>
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" data-pf="new-record">+ Novo Registro</button>
-          </div>`
-      }`;
+      </div>`;
     this.bind();
   }
 
@@ -290,17 +275,16 @@ export class ProfilePanel {
       <div class="pf-photo-pop" role="dialog" aria-label="Opções da foto de perfil" ${this.photoMenuOpen ? "" : "hidden"}>
         <div class="pf-pop-head">
           <b>Foto de perfil</b>
-          <small>PNG ou JPG (ideal ≥ ${PHOTO_MIN[0]} × ${PHOTO_MIN[1]} px) · enquadramento 3 × 4 na capa.</small>
+          <small>PNG ou JPG (mínimo ${PHOTO_MIN[0]} × ${PHOTO_MIN[1]} px), corte 3 × 4 na capa.</small>
         </div>
-        ${ph ? `<div class="pf-pop-res ${low ? "low" : ""}">${ph.w} × ${ph.h} px${low ? " · resolução baixa para impressão" : " · boa resolução"}</div>` : ""}
+        ${ph ? `<div class="pf-pop-res ${low ? "low" : ""}">${ph.w} × ${ph.h} px${low ? ", resolução baixa para impressão" : ""}</div>` : ""}
         <div class="pf-pop-actions">
-          <button type="button" class="pf-pop-btn" data-pf="photo">📷 ${ph ? "Trocar foto…" : "Adicionar foto…"}</button>
+          <button type="button" class="pf-pop-btn" data-pf="photo">${ph ? "Trocar foto" : "Adicionar foto"}</button>
           ${ph
             ? `<button type="button" class="pf-pop-btn pf-pop-toggle ${this.p.include.foto ? "on" : ""}" data-inc="foto">
-                <span>📑</span>
                 <span class="pf-pop-cover-lbl">${this.p.include.foto ? "Incluída na capa" : "Incluir na capa"}</span>
               </button>
-              <button type="button" class="pf-pop-btn danger" data-pf="photo-rm">🗑️ Remover foto</button>`
+              <button type="button" class="pf-pop-btn danger" data-pf="photo-rm">Remover foto</button>`
             : ""
           }
         </div>
@@ -343,9 +327,6 @@ export class ProfilePanel {
       })
     );
 
-    this.el.querySelectorAll('[data-pf="new-record"]').forEach((btn) =>
-      btn.addEventListener("click", () => this.onNewRecord?.())
-    );
 
     this.el.querySelectorAll('[data-pf="photo-toggle"]').forEach((el) => {
       el.addEventListener("click", (e) => {
@@ -396,7 +377,7 @@ export class ProfilePanel {
           i.value = v;
           this.p.values[i.dataset.k] = v;
           i.classList.toggle("pf-invalid", Boolean(bad));
-          i.title = bad ? "Data não reconhecida — use dd/mm/aaaa" : "Data no formato dd/mm/aaaa";
+          i.title = bad ? "Use o formato dd/mm/aaaa" : "Formato dd/mm/aaaa";
         });
     });
     this.el.querySelectorAll("[data-inc]").forEach((b) =>
@@ -409,7 +390,7 @@ export class ProfilePanel {
           if (lbl) lbl.textContent = this.p.include.foto ? "Incluída na capa" : "Incluir na capa";
         }
         const coverTag = this.el.querySelector(".pf-tag-cover");
-        if (coverTag) coverTag.textContent = `📑 ${coverRows(this.p).length} na capa dos comprovantes`;
+        if (coverTag) coverTag.textContent = `${coverRows(this.p).length} na capa dos comprovantes`;
       })
     );
     this.el.querySelectorAll("[data-x]").forEach((i) => i.addEventListener("input", () => (this.p.extras[Number(i.dataset.x)][i.dataset.xk] = i.value)));
@@ -453,7 +434,7 @@ export class ProfilePanel {
           }
           if (this.collapsed) this.collapsed = false;
           this.render();
-          showToast(n ? `${n} campo(s) preenchido(s) com o XML — revise e salve` : "Nada novo no XML (campos já preenchidos)", "info", 3500);
+          showToast(n ? `${n === 1 ? "1 campo preenchido" : `${n} campos preenchidos`} com o XML. Revise e salve.` : "Nenhum campo novo no XML.", "info", 3500);
         } catch (e) {
           showToast(`XML do Lattes não encontrado: ${e}`, "error", 5000);
         }

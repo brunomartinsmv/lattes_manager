@@ -64,6 +64,7 @@ fn font_candidates(
             "/Library/Fonts/Arial.ttf",
         ],
         &[
+            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
             "/usr/share/fonts/dejavu/DejaVuSans.ttf",
             "/usr/share/fonts/TTF/DejaVuSans.ttf",
@@ -77,6 +78,7 @@ fn font_candidates(
             "/Library/Fonts/Arial Bold.ttf",
         ],
         &[
+            "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
             "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
             "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
@@ -90,6 +92,7 @@ fn font_candidates(
             "/Library/Fonts/Georgia.ttf",
         ],
         &[
+            "/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
             "/usr/share/fonts/dejavu/DejaVuSerif.ttf",
             "/usr/share/fonts/TTF/DejaVuSerif.ttf",
@@ -103,6 +106,7 @@ fn font_candidates(
             "/Library/Fonts/Georgia Bold.ttf",
         ],
         &[
+            "/usr/share/fonts/truetype/noto/NotoSerif-Bold.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
             "/usr/share/fonts/dejavu/DejaVuSerif-Bold.ttf",
             "/usr/share/fonts/TTF/DejaVuSerif-Bold.ttf",
@@ -116,6 +120,7 @@ fn font_candidates(
             "/Library/Fonts/Georgia Italic.ttf",
         ],
         &[
+            "/usr/share/fonts/truetype/noto/NotoSerif-Italic.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf",
             "/usr/share/fonts/dejavu/DejaVuSerif-Italic.ttf",
             "/usr/share/fonts/TTF/DejaVuSerif-Italic.ttf",
@@ -135,6 +140,7 @@ fn font_candidates(
                 "/Library/Fonts/Arial Italic.ttf",
             ],
             &[
+                "/usr/share/fonts/truetype/noto/NotoSans-Italic.ttf",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf",
                 "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf",
             ],

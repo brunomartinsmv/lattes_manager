@@ -21,7 +21,7 @@ export const MODES = { light: "Claro", dark: "Escuro", system: "Automático", pa
 /** variantes: tema-base claro/escuro + tonalidade própria */
 const VARIANT_BASE = { papel: "light", grafite: "dark", oceano: "dark" };
 export const DENSITIES = { normal: "Confortável", compact: "Compacta" };
-export const FONT_SIZES = { xs: "Muito pequeno", sm: "Pequeno", md: "Médio (padrão)", lg: "Grande", xl: "Muito grande" };
+export const FONT_SIZES = { xs: "Muito pequeno", sm: "Pequeno", md: "Padrão", lg: "Grande", xl: "Muito grande" };
 export const MOTION = { full: "Fluido", reduced: "Reduzido" };
 
 const KEY = "lattes.theme";

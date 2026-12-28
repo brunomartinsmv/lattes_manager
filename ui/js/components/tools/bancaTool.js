@@ -10,6 +10,7 @@ import { carregarFi, comMetricas } from "../../revistas.js";
 import { abrirCurriculo, atualizarCurriculo, bindRevisoes, itemRevisavel } from "./bancaCurriculo.js";
 import { abaGraficos, bindGraficos } from "./bancaCharts.js";
 import { hashBarema, hashConfere, hashCurto } from "./baremaEditor.js";
+import { icone } from "../../icons.js";
 
 const KEY = "banca";
 const FUNCOES = ["Presidente", "Membro", "Membro externo", "Secretário(a)", "Suplente"];
@@ -81,10 +82,10 @@ function seloPacote(c) {
   const sit = situacaoPacote(c);
   const lista = (c.alterados || []).slice(0, 12).join("\n");
   const [cls, txt, dica] = {
-    conferido: ["ok", "✅ código conferido", "O pacote está íntegro e o código é igual ao informado pelo candidato na inscrição."],
-    ok: ["ok", "✅ pacote íntegro", "O conteúdo confere com o selo do pacote. Para garantir que é o mesmo pacote enviado, digite o código que o candidato informou na inscrição."],
-    alterado: ["bad", "⚠️ pacote alterado", `O conteúdo não confere com o selo gerado pelo Lattes Manager (arquivos mexidos depois da geração):\n${lista}`],
-    divergente: ["bad", "⛔ código diferente do informado", "O código deste pacote não é o que o candidato informou na inscrição: o pacote recebido não é o mesmo que foi gerado na inscrição."],
+    conferido: ["ok", "código conferido", "O pacote está íntegro e o código é igual ao informado pelo candidato na inscrição."],
+    ok: ["ok", "pacote íntegro", "O conteúdo confere com o selo do pacote. Para garantir que é o mesmo pacote enviado, digite o código que o candidato informou na inscrição."],
+    alterado: ["bad", "pacote alterado", `O conteúdo não confere com o selo gerado pelo Lattes Manager (arquivos mexidos depois da geração):\n${lista}`],
+    divergente: ["bad", "código diferente do informado", "O código deste pacote não é o que o candidato informou na inscrição: o pacote recebido não é o mesmo que foi gerado na inscrição."],
     sem_selo: ["", "pacote sem código", "Pacote gerado por uma versão anterior do Lattes Manager, sem o código de integridade."],
   }[sit];
   return `<div class="bc-pacote">
@@ -103,7 +104,7 @@ function seletorRevisao(c) {
   const e = estadoRevisao(c);
   const op = [
     ["pendente", "Pendente", "Currículo ainda não revisado pela banca"],
-    ["revisado", "✓ Revisado", "A banca conferiu o currículo e os comprovantes"],
+    ["revisado", "Revisado", "A banca conferiu o currículo e os comprovantes"],
     ["ausente", "Ausente", "Candidato ausente ou desclassificado: fica fora da classificação"],
   ];
   return `<div class="seg bc-rev-seg" role="group" aria-label="Revisão do currículo de ${escapeHtml(c.nome)}">${op
@@ -305,7 +306,7 @@ export async function renderBancaTool(view) {
   st.loadingRegs ||= new Set();
   st.open ||= new Set();
   if (!st.cfg) {
-    view.shell("Banca avaliadora de currículos", "Carregando…", `<div class="loading-state" style="display:flex;padding:40px 0"><div class="spinner"></div></div>`);
+    view.shell("Banca avaliadora", "", `<div class="loading-state" style="display:flex;padding:48px 0"><div class="spinner"></div></div>`);
     await carregar(st);
   }
   const proc = procAtivo(st);
@@ -314,15 +315,15 @@ export async function renderBancaTool(view) {
   if (proc && st.cv) atualizarCurriculo(ctxCurriculo(view, st, proc));
 
   const tabs = [
-    ["processos", `📚 Processos (${st.cfg.processos.length})`],
-    ["banca", "🏛️ Instituição e banca"],
-    ["processo", "📋 Processo"],
-    ["candidatos", `📥 Candidatos${proc ? ` (${proc.candidatos.length})` : ""}`],
-    ["notas", "🧮 Itens de nota"],
-    ["detalhe", "📊 Detalhamento das notas"],
-    ["classificacao", "🏆 Classificação"],
-    ["graficos", "📈 Gráficos"],
-    ["documentacao", "📄 Documentação"],
+    ["processos", `Processos (${st.cfg.processos.length})`],
+    ["banca", "Instituição e banca"],
+    ["processo", "Processo"],
+    ["candidatos", `Candidatos${proc ? ` (${proc.candidatos.length})` : ""}`],
+    ["notas", "Itens de nota"],
+    ["detalhe", "Detalhamento das notas"],
+    ["classificacao", "Classificação"],
+    ["graficos", "Gráficos"],
+    ["documentacao", "Documentação"],
   ];
   const procSel = st.renomeando && proc
     ? `<input id="bc-proc-nome" class="form-input bc-proc-sel" value="${escapeHtml(proc.titulo || "")}" placeholder="Nome do processo" aria-label="Novo nome do processo"/>
@@ -337,7 +338,7 @@ export async function renderBancaTool(view) {
   if (st.tab === "banca") body = abaBanca(st);
   else if (st.tab === "processos") body = abaProcessos(st);
   else if (!proc) body = `<div class="bc-empty"><p>Nenhum processo ainda. Crie um processo (concurso, seleção, edital) para importar os currículos dos candidatos.</p>
-      <button type="button" class="btn btn-primary" data-bc="novo-proc">➕ Criar processo</button></div>`;
+      <button type="button" class="btn btn-primary" data-bc="novo-proc">Criar processo</button></div>`;
   else if (st.tab === "processo") body = abaProcesso(st, proc);
   else if (st.tab === "notas") body = abaNotas(st, proc);
   else if (st.tab === "detalhe") body = abaDetalhamento(st, proc);
@@ -347,14 +348,14 @@ export async function renderBancaTool(view) {
   else body = abaCandidatos(st, proc);
 
   view.shell(
-    "Banca avaliadora de currículos",
-    "Importe os pacotes de inscrição dos candidatos, pontue pelo barema, classifique e gere a ata",
+    "Banca avaliadora",
+    "",
     `<div class="bc-wrap">
       <div class="bc-top">
         ${procSel}
-        ${proc && !st.renomeando ? `<button type="button" class="btn btn-secondary btn-sm" data-bc="ren-proc" title="Mudar o nome deste processo">✏️ Renomear</button>` : ""}
-        <button type="button" class="btn btn-secondary btn-sm" data-bc="novo-proc">➕ Novo processo</button>
-        ${proc ? `<button type="button" class="btn btn-secondary btn-sm" data-bc="del-proc" title="Exclui o processo e os currículos importados nele">🗑️ Excluir processo</button>` : ""}
+        ${proc && !st.renomeando ? `<button type="button" class="btn btn-secondary btn-sm" data-bc="ren-proc" title="Mudar o nome deste processo">Renomear</button>` : ""}
+        <button type="button" class="btn btn-secondary btn-sm" data-bc="novo-proc">Novo processo</button>
+        ${proc ? `<button type="button" class="btn btn-secondary btn-sm" data-bc="del-proc" title="Exclui o processo e os currículos importados nele">Excluir processo</button>` : ""}
       </div>
       <div class="seg bc-tabs">${tabs.map(([k, t]) => `<button type="button" data-bc-tab="${k}" class="${st.tab === k ? "on" : ""}">${t}</button>`).join("")}</div>
       ${body}
@@ -401,9 +402,9 @@ async function importarPacotes(view, st, proc, paths) {
     }
   }
   st.importing = null;
-  if (erros.length) showToast(`${ok} importado(s). Não importados:\n${erros.join("\n")}`, "error", 9000);
-  else showToast(`${ok} currículo(s) importado(s).`, "success");
-  if (alterados.length) showToast(`⚠️ Pacote(s) alterado(s) depois de gerado(s): ${alterados.join(", ")}. O conteúdo não confere com o código de integridade; veja na aba Candidatos.`, "error", 12000);
+  if (erros.length) showToast(`${ok} ${ok === 1 ? "importado" : "importados"}. Não importados:\n${erros.join("\n")}`, "error", 9000);
+  else showToast(`${ok} ${ok === 1 ? "currículo importado" : "currículos importados"}.`, "success");
+  if (alterados.length) showToast(`${alterados.length === 1 ? "Pacote alterado depois de gerado" : "Pacotes alterados depois de gerados"}: ${alterados.join(", ")}. O conteúdo não confere com o código de integridade; veja na aba Candidatos.`, "error", 12000);
   if (view.active === "banca") renderBancaTool(view);
 }
 
@@ -411,7 +412,7 @@ async function importarPacotes(view, st, proc, paths) {
 async function excluirProcesso(st, id) {
   const p = st.cfg.processos.find((x) => x.id === id);
   if (!p) return false;
-  if (!window.confirm(`Excluir o processo "${p.titulo}" e os ${p.candidatos.length} currículo(s) importados nele? Os arquivos dos candidatos são apagados da pasta de dados.`)) return false;
+  if (!window.confirm(`Excluir o processo "${p.titulo}" e os ${p.candidatos.length} ${p.candidatos.length === 1 ? "currículo importado" : "currículos importados"} nele? Os arquivos dos candidatos são apagados da pasta de dados.`)) return false;
   try {
     await api.bancaRemover(p.id);
   } catch (e) {
@@ -443,7 +444,7 @@ function abaProcessos(st) {
     const [cls, sit] = !p.candidatos.length
       ? ["", "Sem candidatos"]
       : pend
-        ? ["warn", `Em avaliação · ${pend} pendente(s)`]
+        ? ["warn", `Em avaliação, ${pend} ${pend === 1 ? "pendente" : "pendentes"}`]
         : ["ok", "Pronto para a ata"];
     const periodo = p.de || p.ate ? `${p.de || "…"}–${p.ate || "…"}` : "todos os anos";
     return `<tr class="${p.id === st.cfg.ativo ? "bc-pr-ativo" : ""}">
@@ -451,24 +452,24 @@ function abaProcessos(st) {
         ${p.edital ? `<div class="pd-meta">${escapeHtml(p.edital)}</div>` : ""}</td>
       <td>${barema ? `${escapeHtml(barema.name)}${h ? `<div class="pd-meta mono">${hashCurto(h)}</div>` : ""}` : `<span class="bc-err">barema não encontrado</span>`}</td>
       <td>${escapeHtml(periodo)}</td>
-      <td>${p.data ? `${escapeHtml(dataBr(p.data))}${p.hora ? ` <small class="muted">${escapeHtml(p.hora)}</small>` : ""}` : `<span class="muted">—</span>`}</td>
+      <td>${p.data ? `${escapeHtml(dataBr(p.data))}${p.hora ? ` <small class="muted">${escapeHtml(p.hora)}</small>` : ""}` : ""}</td>
       <td class="num">${p.candidatos.length}</td>
-      <td class="num">${aus || `<span class="muted">0</span>`}</td>
-      <td class="num">${pres ? `${rev}/${pres}` : `<span class="muted">—</span>`}</td>
-      <td>${p.criado ? escapeHtml(dataBr(p.criado)) : `<span class="muted">—</span>`}</td>
-      <td><span class="bc-pr-sit ${cls}">${sit}</span>${ruins ? `<div class="bc-err">⚠️ ${ruins} pacote(s) com problema</div>` : ""}</td>
+      <td class="num">${aus || ""}</td>
+      <td class="num">${pres ? `${rev}/${pres}` : ""}</td>
+      <td>${p.criado ? escapeHtml(dataBr(p.criado)) : ""}</td>
+      <td><span class="bc-pr-sit ${cls}">${sit}</span>${ruins ? `<div class="bc-err">${ruins} ${ruins === 1 ? "pacote com problema" : "pacotes com problema"}</div>` : ""}</td>
       <td class="bc-acoes">
-        <button type="button" class="btn btn-primary btn-sm" data-pr-abrir="${p.id}" title="Abrir os candidatos do processo">📂 Abrir</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-pr-editar="${p.id}" title="Editar os dados do processo">✏️</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-pr-dup="${p.id}" title="Duplicar a configuração (sem os candidatos)">⧉</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-pr-del="${p.id}" title="Excluir o processo e os currículos importados nele">🗑️</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-pr-abrir="${p.id}" title="Abrir os candidatos do processo">Abrir</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-pr-editar="${p.id}" title="Editar os dados do processo" aria-label="Editar">${icone("edit", 16)}</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-pr-dup="${p.id}" title="Duplicar a configuração (sem os candidatos)" aria-label="Duplicar">${icone("copy", 16)}</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-pr-del="${p.id}" title="Excluir o processo e os currículos importados nele" aria-label="Excluir">${icone("trash", 16)}</button>
       </td>
     </tr>`;
   };
   return `<div class="ql-step">
     <div class="bc-row bc-pr-top">
       <input id="bc-pr-q" class="form-input" type="search" placeholder="Buscar por nome, edital, portaria ou barema" value="${escapeHtml(st.procQ || "")}"/>
-      <button type="button" class="btn btn-primary btn-sm" data-bc="novo-proc">➕ Novo processo</button>
+      <button type="button" class="btn btn-primary btn-sm" data-bc="novo-proc">Novo processo</button>
     </div>
     ${todos.length
       ? lista.length
@@ -485,7 +486,7 @@ function abaBanca(st) {
   const campo = (k, label, ph = "", w = "") => `<label class="rb-field ${w}"><span>${label}</span><input class="form-input" data-inst="${k}" value="${escapeHtml(i[k] || "")}" placeholder="${escapeHtml(ph)}"/></label>`;
   return `<div class="bc-grid2">
     <section class="ql-step">
-      <h4>🏛️ Instituição</h4>
+      <h4>Instituição</h4>
       <p class="bc-hint">Aparece no cabeçalho e no local da ata.</p>
       ${campo("nome", "Nome da instituição", "Universidade Federal de Santa Catarina")}
       <div class="bc-row">${campo("sigla", "Sigla", "UFSC", "sm")}${campo("cidade", "Cidade", "Florianópolis")}${campo("uf", "UF", "SC", "xs")}</div>
@@ -493,7 +494,7 @@ function abaBanca(st) {
       ${campo("departamento", "Departamento / programa", "Programa de Pós-Graduação em ...")}
     </section>
     <section class="ql-step">
-      <h4>👥 Membros cadastrados</h4>
+      <h4>Membros cadastrados</h4>
       <p class="bc-hint">Cadastre uma vez; em cada processo, escolha quem compõe a banca. O documento vai na ata e na assinatura (ex.: SIAPE 1234567, Portaria nº 12/2026, CPF).</p>
       <div class="bc-membros">
         ${st.cfg.membros.length
@@ -503,13 +504,13 @@ function abaBanca(st) {
             <input class="form-input" data-m="nome" placeholder="Nome completo" value="${escapeHtml(m.nome || "")}"/>
             <input class="form-input" data-m="documento" placeholder="SIAPE / Portaria / documento" value="${escapeHtml(m.documento || "")}"/>
             <select class="form-select" data-m="funcao">${FUNCOES.map((f) => `<option ${f === m.funcao ? "selected" : ""}>${f}</option>`).join("")}</select>
-            <button type="button" class="btn btn-secondary btn-sm" data-m-del="${m.id}" title="Remover">✕</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-m-del="${m.id}" title="Remover">${icone("close", 16)}</button>
           </div>`
             )
             .join("")
           : `<p class="muted">Nenhum membro cadastrado.</p>`}
       </div>
-      <button type="button" class="btn btn-secondary btn-sm" data-bc="add-membro">➕ Adicionar membro</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-bc="add-membro">Adicionar membro</button>
     </section>
   </div>`;
 }
@@ -518,18 +519,18 @@ function abaProcesso(st, p) {
   const v = (k) => escapeHtml(p[k] ?? "");
   return `<div class="bc-grid2">
     <section class="ql-step">
-      <h4>📋 Processo</h4>
+      <h4>Processo</h4>
       <label class="rb-field"><span>Nome do processo</span><input class="form-input" data-p="titulo" value="${v("titulo")}" placeholder="Processo seletivo do Mestrado 2026/1"/></label>
       <label class="rb-field"><span>Edital</span><input class="form-input" data-p="edital" value="${v("edital")}" placeholder="Edital nº 05/2026/PPGA"/></label>
       <label class="rb-field"><span>Designação da banca</span><input class="form-input" data-p="portaria" value="${v("portaria")}" placeholder="Portaria nº 123/2026/CCA"/></label>
       <label class="rb-field"><span>Barema</span><div class="bc-row"><select class="form-select" data-p="baremaId">${st.baremas
         .map((b) => `<option value="${escapeHtml(b.id)}" ${b.id === p.baremaId ? "selected" : ""}>${escapeHtml(b.name)}</option>`)
-        .join("")}</select><button type="button" class="btn btn-secondary btn-sm" data-bc="exp-barema" title="Exporta o barema em .json para divulgar no edital aos candidatos">📤 Exportar .json</button></div></label>
+        .join("")}</select><button type="button" class="btn btn-secondary btn-sm" data-bc="exp-barema" title="Exporta o barema em .json para divulgar no edital aos candidatos">Exportar .json</button></div></label>
       ${(() => {
         const h = hashDoBarema(st, st.baremas.find((b) => b.id === p.baremaId));
-        return h ? `<p class="bc-hash">Código do barema: <b class="mono">${hashCurto(h)}</b> <small class="muted">· divulgue no edital junto com o .json; o candidato vê o mesmo código ao montar a inscrição e a banca é avisada se ele usar outra versão do barema.</small></p>` : "";
+        return h ? `<p class="bc-hash">Código do barema: <b class="mono">${hashCurto(h)}</b> <small class="muted">(divulgue junto com o .json; a banca é avisada se o candidato usar outra versão).</small></p>` : "";
       })()}
-      <p class="bc-hint">Crie ou ajuste o barema do edital em Ferramentas › <b>Cadastro de baremas</b>.</p>
+      <p class="bc-hint">Edite baremas em Ferramentas › <b>Baremas</b>.</p>
       <div class="bc-row">
         <label class="rb-field sm"><span>Período: de (ano)</span><input class="form-input" type="number" data-p="de" value="${v("de")}" placeholder="todos"/></label>
         <label class="rb-field sm"><span>até (ano)</span><input class="form-input" type="number" data-p="ate" value="${v("ate")}" placeholder="todos"/></label>
@@ -542,7 +543,7 @@ function abaProcesso(st, p) {
       <p class="bc-hint">A tabela oficial é importada em Ferramentas › <b>Qualis oficial da CAPES</b>. A banca também pode definir o Qualis e o fator de impacto de cada revista em Candidatos › Detalhar currículo.</p>
     </section>
     <section class="ql-step">
-      <h4>🗓️ Sessão de avaliação (ata)</h4>
+      <h4>Sessão de avaliação (ata)</h4>
       <div class="bc-row">
         <label class="rb-field"><span>Data</span><input class="form-input" type="date" data-p="data" value="${v("data")}"/></label>
         <label class="rb-field sm"><span>Hora</span><input class="form-input" type="time" data-p="hora" value="${v("hora")}"/></label>
@@ -551,7 +552,7 @@ function abaProcesso(st, p) {
       <div class="rb-field"><span>Banca deste processo</span>
         ${st.cfg.membros.length
           ? `<div class="bc-checks">${st.cfg.membros
-            .map((m) => `<label class="bc-check"><input type="checkbox" data-p-membro="${m.id}" ${p.membros?.includes(m.id) ? "checked" : ""}/><span><b>${escapeHtml(m.nome || "(sem nome)")}</b><small>${escapeHtml([m.funcao, m.documento].filter(Boolean).join(" · "))}</small></span></label>`)
+            .map((m) => `<label class="bc-check"><input type="checkbox" data-p-membro="${m.id}" ${p.membros?.includes(m.id) ? "checked" : ""}/><span><b>${escapeHtml(m.nome || "(sem nome)")}</b><small>${escapeHtml([m.funcao, m.documento].filter(Boolean).join(", "))}</small></span></label>`)
             .join("")}</div>`
           : `<p class="muted">Cadastre os membros na aba <button type="button" class="rb-link" data-bc-tab="banca">Instituição e banca</button>.</p>`}
       </div>
@@ -570,39 +571,39 @@ function abaCandidatos(st, proc) {
             const c = l.c;
             return `<tr class="${c.ausente ? "bc-aus" : ""}">
               <td class="bc-cand"><b>${escapeHtml(c.nome)}</b>
-                <div class="pd-meta">${escapeHtml(c.arquivo)}${c.criado ? ` · ${escapeHtml(c.criado)}` : ""}</div>
-                ${c.obs ? `<div class="bc-hint" title="${escapeHtml(c.obs)}">💬 ${escapeHtml(c.obs.length > 80 ? `${c.obs.slice(0, 79)}…` : c.obs)}</div>` : ""}
+                <div class="pd-meta">${escapeHtml(c.arquivo)}${c.criado ? `, ${escapeHtml(c.criado)}` : ""}</div>
+                ${c.obs ? `<div class="bc-hint" title="${escapeHtml(c.obs)}">${escapeHtml(c.obs.length > 80 ? `${c.obs.slice(0, 79)}…` : c.obs)}</div>` : ""}
                 ${c.erro ? `<div class="bc-err">${escapeHtml(c.erro)}</div>` : ""}
                 ${seloPacote(c)}
-                ${l.barDif ? `<div class="bc-warn bc-bardif" title="Código do barema usado pelo candidato: ${escapeHtml(hashCurto(l.metaHash) || "—")}">${l.barDif === "alterado" ? "⚠️ O barema do processo mudou depois que o candidato montou a inscrição; a alocação dele foi mantida. Confira os itens." : `⚠️ O candidato usou outro barema${l.metaHash ? ` (código ${escapeHtml(hashCurto(l.metaHash))})` : ""}; a pontuação foi feita automaticamente pelo barema do processo.`}</div>` : ""}</td>
+                ${l.barDif ? `<div class="bc-warn bc-bardif" title="Código do barema usado pelo candidato: ${escapeHtml(hashCurto(l.metaHash) || "")}">${l.barDif === "alterado" ? "O barema do processo mudou depois que o candidato montou a inscrição; a alocação dele foi mantida. Confira os itens." : `O candidato usou outro barema${l.metaHash ? ` (código ${escapeHtml(hashCurto(l.metaHash))})` : ""}; a pontuação foi feita automaticamente pelo barema do processo.`}</div>` : ""}</td>
               <td class="num">${c.registros}</td>
               <td class="num">${c.arquivos}</td>
               <td class="num">${l.carregando ? "…" : nArt(l)}</td>
-              <td class="num bc-total">${l.carregando ? "…" : c.ausente ? "—" : fmtPts(l.total)}</td>
-              <td>${c.ausente ? `<span class="bc-tag aus">ausente / desclassificado</span>` : `${Number(c.ajuste) ? `<span class="bc-tag">ajuste ${c.ajuste > 0 ? "+" : ""}${fmtPts(c.ajuste)}</span> ` : ""}${l.revisados?.length ? `<span class="bc-tag rev">${l.revisados.length} nota(s) revisada(s)</span>` : ""}${!Number(c.ajuste) && !l.revisados?.length ? `<span class="muted">—</span>` : ""}`}</td>
+              <td class="num bc-total">${l.carregando ? "…" : c.ausente ? "" : fmtPts(l.total)}</td>
+              <td>${c.ausente ? `<span class="bc-tag aus">ausente / desclassificado</span>` : `${Number(c.ajuste) ? `<span class="bc-tag">ajuste ${c.ajuste > 0 ? "+" : ""}${fmtPts(c.ajuste)}</span> ` : ""}${l.revisados?.length ? `<span class="bc-tag rev">${l.revisados.length} ${l.revisados.length === 1 ? "nota revisada" : "notas revisadas"}</span>` : ""}`}</td>
               <td>${seletorRevisao(c)}${c.revisado && c.revisadoEm ? `<div class="pd-meta">em ${escapeHtml(c.revisadoEm.split("-").reverse().join("/"))}</div>` : ""}</td>
               <td class="bc-acoes">
-                <button type="button" class="btn btn-primary btn-sm" data-ir-cand="${c.id}" ${l.carregando ? "disabled" : ""}>🔍 Detalhar currículo</button>
-                ${c.pdf ? `<button type="button" class="btn btn-secondary btn-sm" data-pdf="${c.id}" title="Abrir o PDF do currículo enviado pelo candidato">📄 PDF</button>` : ""}
+                <button type="button" class="btn btn-secondary btn-sm" data-ir-cand="${c.id}" ${l.carregando ? "disabled" : ""}>Detalhar currículo</button>
+                ${c.pdf ? `<button type="button" class="btn btn-secondary btn-sm" data-pdf="${c.id}" title="Abrir o PDF do currículo enviado pelo candidato">PDF</button>` : ""}
               </td>
             </tr>`;
           })
           .join("")}</tbody></table></div>
-        <p class="bc-hint">Em <b>Detalhar currículo</b>: todos os registros separados pelos itens do barema, os comprovantes, as métricas das revistas dos artigos (Qualis, percentil, CiteScore, fator de impacto) e a revisão das notas.</p>`
+        <p class="bc-hint">Clique em <b>Detalhar currículo</b> para revisar comprovantes, métricas de revistas e notas.</p>`
     : "";
   const compacto = proc.candidatos.length > 0;
   const pend = pendentesRevisao(proc);
   const avisoRevisao = pend.length
-    ? `<div class="bc-warn">⚠️ ${pend.length} currículo(s) ainda sem revisão: ${escapeHtml(pend.map((c) => c.nome).join(", "))}. A ata só é emitida quando todos os candidatos estiverem com o currículo <b>revisado</b> ou marcados como <b>ausentes</b>.</div>`
+    ? `<div class="bc-warn">${pend.length} ${pend.length === 1 ? "currículo sem revisão" : "currículos sem revisão"}: ${escapeHtml(pend.map((c) => c.nome).join(", "))}. A ata só sai quando todos estiverem revisados ou ausentes.</div>`
     : proc.candidatos.length
-      ? `<p class="bc-hint">✅ Todos os currículos revisados (ou candidatos ausentes).</p>`
+      ? `<p class="bc-hint">Todos os currículos revisados (ou candidatos ausentes).</p>`
       : "";
   return `<div class="ql-step">
     <button type="button" class="bc-drop ${st.importing ? "busy" : ""} ${compacto ? "compact" : ""}" data-bc="importar" ${st.importing ? "disabled" : ""}>
-      <span class="bc-drop-ic">${st.importing ? '<span class="spinner"></span>' : "📦"}</span>
+      <span class="bc-drop-ic">${st.importing ? '<span class="spinner"></span>' : icone("upload", 24)}</span>
       <b>${st.importing ? `Importando ${st.importing}…` : compacto ? "Arraste mais pacotes .zip aqui ou clique para escolher" : "Arraste aqui os pacotes .zip dos candidatos"}</b>
-      ${compacto ? "" : `<span>${st.importing ? "Extraindo o banco e os comprovantes de cada candidato" : "ou clique para escolher os arquivos (pode ser vários de uma vez)"}</span>
-      <small>O candidato gera o pacote em Ferramentas › Concursos & Bancas › <b>Exportar currículo para inscrição</b>.</small>`}
+      ${compacto ? "" : `<span>${st.importing ? "Extraindo banco e comprovantes…" : "ou clique para escolher os arquivos"}</span>
+      <small>O candidato gera o pacote em Ferramentas › <b>Pacote para inscrição</b>.</small>`}
     </button>
     ${lista}
     ${avisoRevisao}
@@ -614,7 +615,7 @@ function abaClassificacao(st, proc) {
   const cl = classificar(st, proc);
   const { barema, linhas, comNota } = cl;
   const nCand = proc.candidatos.length;
-  if (!nCand) return `<div class="bc-empty"><p>Nenhum candidato ainda.</p><button type="button" class="btn btn-primary" data-bc-tab="candidatos">📥 Importar candidatos</button></div>`;
+  if (!nCand) return `<div class="bc-empty"><p>Nenhum candidato ainda.</p><button type="button" class="btn btn-primary" data-bc-tab="candidatos">Importar candidatos</button></div>`;
   const carregando = linhas.some((l) => l.carregando);
   const soCv = `<div class="tl-table"><table class="data-table bc-table bc-final">
       <thead><tr><th>Class.</th><th class="bc-cand">Candidato</th><th class="num">Pontuação do CV</th>${comNota ? `<th class="num" title="Nota entre os candidatos: maior pontuação = ${barema.nota.max}, menor = ${barema.nota.min}">Nota</th>` : ""}</tr></thead>
@@ -624,24 +625,24 @@ function abaClassificacao(st, proc) {
           <td>${l.carregando ? `<span class="spinner sm"></span>` : `<b class="bc-pos ${l.pos <= 3 ? `p${l.pos}` : ""}">${l.pos}º</b>`}</td>
           <td class="bc-cand"><button type="button" class="bc-nome" data-ir-cand="${l.c.id}" title="Detalhar o currículo">${escapeHtml(l.c.nome)}</button></td>
           <td class="num bc-total">${l.carregando ? "…" : fmtPts(l.total)}</td>
-          ${comNota ? `<td class="num bc-nota">${l.nota != null ? fmtPts(l.nota) : "—"}</td>` : ""}
+          ${comNota ? `<td class="num bc-nota">${l.nota != null ? fmtPts(l.nota) : ""}</td>` : ""}
         </tr>`)
         .join("")}</tbody></table></div>
-      ${comNota ? `<p class="bc-hint">Nota: a maior pontuação recebe ${fmtPts(barema.nota.max)}, a menor ${fmtPts(barema.nota.min)} e as demais são proporcionais (definido no barema).</p>` : ""}`;
+      ${comNota ? `<p class="bc-hint">Nota: a maior pontuação recebe ${fmtPts(barema.nota.max)}, a menor ${fmtPts(barema.nota.min)} e as demais são proporcionais.</p>` : ""}`;
   const aus = linhas.filter((l) => l.c.ausente);
   return `<div class="ql-step">
-    ${!barema ? `<div class="bc-warn">⚠️ Escolha o barema na aba Processo.</div>` : ""}
+    ${!barema ? `<div class="bc-warn">Escolha o barema na aba Processo.</div>` : ""}
     <div class="pd-toolbar">
-      <div class="bc-summary"><b>${nCand}</b> candidato(s) · barema <b>${escapeHtml(barema?.name || "—")}</b>${proc.de || proc.ate ? ` · ${proc.de || "…"}–${proc.ate || "…"}` : ""}${proc.soComprovante ? " · só com comprovante" : ""}</div>
+      <div class="bc-summary"><b>${nCand}</b> ${nCand === 1 ? "candidato" : "candidatos"}, barema <b>${escapeHtml(barema?.name || "")}</b>${proc.de || proc.ate ? `, ${proc.de || "…"}–${proc.ate || "…"}` : ""}${proc.soComprovante ? ", só com comprovante" : ""}</div>
       <div class="pd-toolbar-actions">
-        <button type="button" class="btn btn-secondary btn-sm" data-bc-tab="detalhe">📊 Detalhamento das notas</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-bc="xlsx" ${barema ? "" : "disabled"}>📊 Planilha (Excel)</button>
-        <button type="button" class="btn btn-primary btn-sm" data-bc-tab="documentacao">📄 Documentação da banca →</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-bc-tab="detalhe">Detalhamento das notas</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-bc="xlsx" ${barema ? "" : "disabled"}>Planilha (Excel)</button>
+        <button type="button" class="btn btn-primary btn-sm" data-bc-tab="documentacao">Documentação da banca</button>
       </div>
     </div>
     ${carregando ? `<p class="bc-hint"><span class="spinner sm"></span> Carregando os currículos…</p>` : ""}
-    ${cl.temItens ? tabelaFinal(cl) : `<h4 class="bc-h">🏆 Classificação final</h4>${soCv}
-      <p class="bc-hint bc-tip">💡 Para combinar o currículo com outras notas (histórico escolar, carta de intenções, cartas de referência…), cadastre-as em <button type="button" class="rb-link" data-bc-tab="notas">Itens de nota</button>.</p>`}
+    ${cl.temItens ? tabelaFinal(cl) : `<h4 class="bc-h">Classificação final</h4>${soCv}
+      <p class="bc-hint bc-tip">Para combinar o currículo com outras notas (histórico escolar, carta de intenções, cartas de referência…), cadastre-as em <button type="button" class="rb-link" data-bc-tab="notas">Itens de nota</button>.</p>`}
     ${aus.length ? `<p class="bc-hint">Fora da classificação (ausentes ou desclassificados): ${aus.map((l) => escapeHtml(l.c.nome)).join(", ")}.</p>` : ""}
     <p class="bc-hint">Empates dividem a posição. A pontuação por item do barema, os ajustes e a revisão das notas estão em <button type="button" class="rb-link" data-bc-tab="detalhe">Detalhamento das notas</button>.</p>
   </div>`;
@@ -656,17 +657,17 @@ const rotuloCurto = (n) => {
 /** Tabela da classificação final (nota ponderada dos itens). */
 function tabelaFinal(cl) {
   const pend = cl.faltam > 0;
-  return `<h4 class="bc-h">🏆 Notas e classificação final</h4>
-    ${pend ? `<div class="bc-warn">⚠️ Faltam ${cl.faltam} nota(s) em <button type="button" class="rb-link" data-bc-tab="notas">Itens de nota</button>; enquanto isso, contam como zero.</div>` : ""}
-    ${Math.abs(cl.somaPesos - 100) > 1e-9 ? `<div class="bc-warn">⚠️ Os pesos dos itens somam ${fmtPts(cl.somaPesos)}%. A nota final é dividida pela soma dos pesos.</div>` : ""}
+  return `<h4 class="bc-h">Notas e classificação final</h4>
+    ${pend ? `<div class="bc-warn">${cl.faltam === 1 ? "Falta 1 nota" : `Faltam ${cl.faltam} notas`} em <button type="button" class="rb-link" data-bc-tab="notas">Itens de nota</button>; enquanto isso, contam como zero.</div>` : ""}
+    ${Math.abs(cl.somaPesos - 100) > 1e-9 ? `<div class="bc-warn">Os pesos dos itens somam ${fmtPts(cl.somaPesos)}%. A nota final é dividida pela soma dos pesos.</div>` : ""}
     <div class="tl-table"><table class="data-table bc-table bc-final">
       <thead><tr><th>Class.</th><th class="bc-cand">Candidato</th><th class="num">Nota final</th>${cl.itens.map((i) => `<th class="num" title="${escapeHtml(i.nome)}">${escapeHtml(rotuloCurto(i.nome))}<br><small>${fmtPts(i.peso)}%</small></th>`).join("")}</tr></thead>
       <tbody>${cl.final
         .map((x) => `<tr>
           <td><b class="bc-pos ${x.pos <= 3 ? `p${x.pos}` : ""}">${x.pos}º</b></td>
-          <td class="bc-cand"><button type="button" class="bc-nome" data-ir-cand="${x.c.id}">${escapeHtml(x.c.nome)}</button>${x.falta ? `<div class="bc-err">faltam ${x.falta} nota(s)</div>` : ""}</td>
+          <td class="bc-cand"><button type="button" class="bc-nome" data-ir-cand="${x.c.id}">${escapeHtml(x.c.nome)}</button>${x.falta ? `<div class="bc-err">${x.falta === 1 ? "falta 1 nota" : `faltam ${x.falta} notas`}</div>` : ""}</td>
           <td class="num bc-total">${fmtPts(x.final)}</td>
-          ${cl.itens.map((i) => `<td class="num">${x.notas[i.id].media != null ? fmtPts(x.notas[i.id].media) : '<span class="muted">—</span>'}</td>`).join("")}
+          ${cl.itens.map((i) => `<td class="num">${x.notas[i.id].media != null ? fmtPts(x.notas[i.id].media) : ""}</td>`).join("")}
         </tr>`)
         .join("")}</tbody></table></div>
     <p class="bc-hint">Nota final = média ponderada das notas dos itens pelos pesos. Em cada item avaliado pela banca, a nota é a média simples das notas dos avaliadores.</p>`;
@@ -691,7 +692,7 @@ function abaNotas(st, proc) {
         <td>${i.tipo === "curriculo"
           ? `<span class="bc-tag ok">automática</span> <span class="bc-hint">pontuação do barema convertida em nota de 0 a 10</span>`
           : `<select class="form-select" data-it="${k}" data-itf="modo"><option value="avaliadores" ${i.modo !== "unica" ? "selected" : ""}>Cada avaliador dá uma nota (média simples)</option><option value="unica" ${i.modo === "unica" ? "selected" : ""}>Nota única da banca</option></select>`}</td>
-        <td>${i.tipo === "curriculo" ? "" : `<button type="button" class="btn btn-secondary btn-sm" data-it-del="${k}" title="Remover item">🗑</button>`}</td>
+        <td>${i.tipo === "curriculo" ? "" : `<button type="button" class="btn btn-secondary btn-sm" data-it-del="${k}" title="Remover item">${icone("trash", 16)}</button>`}</td>
       </tr>`)
       .join("")}</tbody>
     <tfoot><tr><td><b>Total</b></td><td class="num"><b class="${Math.abs(soma - 100) < 1e-9 ? "bc-ok-txt" : "bc-err"}">${fmtPts(soma)}%</b></td><td colspan="2">${Math.abs(soma - 100) < 1e-9 ? "" : '<span class="bc-err">os pesos devem somar 100%</span>'}</td></tr></tfoot>
@@ -702,7 +703,7 @@ function abaNotas(st, proc) {
   else if (!cands.length) grade = `<p class="bc-hint">Importe os candidatos na aba <button type="button" class="rb-link" data-bc-tab="candidatos">Candidatos</button> para lançar as notas.</p>`;
   else {
     const porAv = it.modo !== "unica";
-    if (porAv && !avs.length) grade = `<div class="bc-warn">⚠️ Escolha os membros da banca em <button type="button" class="rb-link" data-bc-tab="processo">Dados do processo</button>: cada um vira uma coluna de notas.</div>`;
+    if (porAv && !avs.length) grade = `<div class="bc-warn">Escolha os membros da banca em <button type="button" class="rb-link" data-bc-tab="processo">Dados do processo</button>: cada um vira uma coluna de notas.</div>`;
     else {
       const cols = porAv ? avs.map((m) => ({ key: m.id, nome: m.nome })) : [{ key: "banca", nome: "Nota da banca" }];
       grade = `<div class="tl-table"><table class="data-table bc-table bc-grade">
@@ -713,8 +714,8 @@ function abaNotas(st, proc) {
             const vals = cols.map((x) => numNota(cel[x.key])).filter((v) => v != null);
             const media = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
             return `<tr><td class="bc-cand"><b>${escapeHtml(c.nome)}</b></td>
-              ${cols.map((x) => `<td class="num"><input class="form-input bc-nota-in" type="number" min="0" max="10" step="0.01" data-nc="${c.id}" data-ni="${it.id}" data-nm="${x.key}" value="${cel[x.key] ?? ""}" placeholder="—"/></td>`).join("")}
-              ${porAv ? `<td class="num bc-total" data-media="${c.id}">${media != null ? fmtPts(media) : "—"}</td>` : ""}</tr>`;
+              ${cols.map((x) => `<td class="num"><input class="form-input bc-nota-in" type="number" min="0" max="10" step="0.01" data-nc="${c.id}" data-ni="${it.id}" data-nm="${x.key}" value="${cel[x.key] ?? ""}" placeholder=""/></td>`).join("")}
+              ${porAv ? `<td class="num bc-total" data-media="${c.id}">${media != null ? fmtPts(media) : ""}</td>` : ""}</tr>`;
           })
           .join("")}</tbody></table></div>
         <p class="bc-hint">Notas de 0 a 10 (vírgula ou ponto). Tab passa para a próxima célula. As notas são salvas automaticamente.</p>`;
@@ -723,21 +724,21 @@ function abaNotas(st, proc) {
 
   return `<div class="ql-step">
     <div class="pd-toolbar">
-      <h4 class="bc-h">🧮 Itens de nota e pesos</h4>
+      <h4 class="bc-h">Itens de nota e pesos</h4>
       <div class="pd-toolbar-actions">
-        <button type="button" class="btn btn-secondary btn-sm" data-bc="it-add">➕ Adicionar item</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-bc="it-modelo" title="Histórico escolar 10% · Curriculum vitae 50% · Carta de intenções 30% · Cartas de referência 10%">📄 Modelo de seleção de mestrado</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-bc="it-modelo-rgv-doc" title="Grupo 1: Formação/CV (33,3%) · Grupo 2: Projeto de Pesquisa (33,4%) · Grupo 3: Arguição (33,3%)">🎓 Modelo PPGRGV Doutorado</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-bc="it-add">Adicionar item</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-bc="it-modelo" title="Histórico escolar 10%, Curriculum vitae 50%, Carta de intenções 30%, Cartas de referência 10%">Modelo de seleção de mestrado</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-bc="it-modelo-rgv-doc" title="Grupo 1: Formação/CV (33,3%), Grupo 2: Projeto de Pesquisa (33,4%), Grupo 3: Arguição (33,3%)">Modelo PPGRGV Doutorado</button>
       </div>
     </div>
     <div class="tl-table">${tabelaItens}</div>
   </div>
   <div class="ql-step">
-    <h4 class="bc-h">✍️ Lançamento das notas</h4>
+    <h4 class="bc-h">Lançamento das notas</h4>
     ${manuais.length > 1 ? `<div class="seg bc-item-tabs">${manuais
       .map((i) => {
         const pend = cl.final.reduce((a, x) => a + (i.modo === "unica" ? (x.notas[i.id].media == null ? 1 : 0) : Object.values(x.notas[i.id].porAv).filter((v) => v == null).length), 0);
-        return `<button type="button" data-nota-item="${i.id}" class="${i.id === st.notaItem ? "on" : ""}" title="${escapeHtml(i.nome || "")}">${escapeHtml(rotuloCurto(i.nome))}${pend ? ` <span class="bc-pend">${pend}</span>` : " ✓"}</button>`;
+        return `<button type="button" data-nota-item="${i.id}" class="${i.id === st.notaItem ? "on" : ""}" title="${escapeHtml(i.nome || "")}">${escapeHtml(rotuloCurto(i.nome))}${pend ? ` <span class="bc-pend">${pend}</span>` : ` ${icone("check", 16)}`}</button>`;
       })
       .join("")}</div>` : manuais.length ? `<p class="bc-hint"><b>${escapeHtml(it.nome)}</b></p>` : ""}
     ${grade}
@@ -750,18 +751,18 @@ function abaDocumentacao(st, proc) {
   const { barema } = pontuar(st, proc);
   const membros = (proc.membros || []).map((id) => st.cfg.membros.find((m) => m.id === id)).filter(Boolean);
   const inst = st.cfg.inst;
-  const check = (ok, txt, tab) => `<li class="${ok ? "ok" : "no"}">${ok ? "✓" : "!"} ${txt}${!ok && tab ? ` <button type="button" class="rb-link" data-bc-tab="${tab}">corrigir</button>` : ""}</li>`;
+  const check = (ok, txt, tab) => `<li class="${ok ? "ok" : "no"}">${icone(ok ? "check" : "alert", 16)} ${txt}${!ok && tab ? ` <button type="button" class="rb-link" data-bc-tab="${tab}">corrigir</button>` : ""}</li>`;
   const pend = pendentesRevisao(proc);
   const pronto = barema && membros.length && proc.candidatos.length && proc.data && !pend.length;
   return `<div class="bc-grid2">
     <section class="ql-step">
-      <h4>✅ Conferência</h4>
+      <h4>Conferência</h4>
       <ul class="bc-checklist">
         ${check(Boolean(inst.nome), "Instituição cadastrada", "banca")}
-        ${check(membros.length > 0, `Banca com ${membros.length} membro(s)${membros.length ? `: ${escapeHtml(membros.map((m) => m.nome).join(", "))}` : ""}`, "processo")}
-        ${check(Boolean(barema), `Barema: ${escapeHtml(barema?.name || "—")}`, "processo")}
-        ${check(Boolean(proc.data), `Data da sessão: ${proc.data ? escapeHtml(proc.data.split("-").reverse().join("/")) : "—"}${proc.hora ? ` às ${escapeHtml(proc.hora)}` : ""}`, "processo")}
-        ${check(proc.candidatos.length > 0, `${proc.candidatos.length} candidato(s) inscrito(s)`, "candidatos")}
+        ${check(membros.length > 0, `Banca com ${membros.length} ${membros.length === 1 ? "membro" : "membros"}${membros.length ? `: ${escapeHtml(membros.map((m) => m.nome).join(", "))}` : ""}`, "processo")}
+        ${check(Boolean(barema), `Barema: ${escapeHtml(barema?.name || "não definido")}`, "processo")}
+        ${check(Boolean(proc.data), `Data da sessão: ${proc.data ? escapeHtml(proc.data.split("-").reverse().join("/")) : "não informada"}${proc.hora ? ` às ${escapeHtml(proc.hora)}` : ""}`, "processo")}
+        ${check(proc.candidatos.length > 0, `${proc.candidatos.length} ${proc.candidatos.length === 1 ? "candidato inscrito" : "candidatos inscritos"}`, "candidatos")}
         ${(() => {
           const pres = proc.candidatos.filter((c) => !c.ausente);
           if (!pres.length) return "";
@@ -770,31 +771,31 @@ function abaDocumentacao(st, proc) {
           const conf = sit.filter(([, s]) => s === "conferido").length;
           const ok = sit.filter(([, s]) => s === "ok").length;
           const sem = sit.filter(([, s]) => s === "sem_selo").length;
-          return check(!ruins.length, ruins.length ? `${ruins.length} pacote(s) com problema de integridade: ${escapeHtml(ruins.map(([c]) => c.nome).join(", "))}` : `Pacotes: ${[conf && `${conf} com código conferido`, ok && `${ok} íntegro(s) sem código informado`, sem && `${sem} sem código (versão anterior)`].filter(Boolean).join(" · ")}`, "candidatos");
+          return check(!ruins.length, ruins.length ? `${ruins.length} ${ruins.length === 1 ? "pacote com problema" : "pacotes com problema"} de integridade: ${escapeHtml(ruins.map(([c]) => c.nome).join(", "))}` : `Pacotes: ${[conf && `${conf} com código conferido`, ok && `${ok} ${ok === 1 ? "íntegro" : "íntegros"} sem código informado`, sem && `${sem} sem código (versão anterior)`].filter(Boolean).join(", ")}`, "candidatos");
         })()}
-        ${proc.candidatos.length ? check(!pend.length, pend.length ? `${pend.length} currículo(s) sem revisão: ${escapeHtml(pend.map((c) => c.nome).join(", "))}` : `Currículos revisados: ${proc.candidatos.filter((c) => c.revisado && !c.ausente).length}${proc.candidatos.some((c) => c.ausente) ? ` · ausentes: ${proc.candidatos.filter((c) => c.ausente).length}` : ""}`, "candidatos") : ""}
+        ${proc.candidatos.length ? check(!pend.length, pend.length ? `${pend.length} ${pend.length === 1 ? "currículo sem revisão" : "currículos sem revisão"}: ${escapeHtml(pend.map((c) => c.nome).join(", "))}` : `Currículos revisados: ${proc.candidatos.filter((c) => c.revisado && !c.ausente).length}${proc.candidatos.some((c) => c.ausente) ? `, ausentes: ${proc.candidatos.filter((c) => c.ausente).length}` : ""}`, "candidatos") : ""}
         ${(() => {
           const cl = classificar(st, proc);
           if (!cl.temItens) return "";
-          return check(cl.faltam === 0 && Math.abs(cl.somaPesos - 100) < 1e-9, cl.faltam ? `Faltam ${cl.faltam} nota(s) nos itens de nota` : Math.abs(cl.somaPesos - 100) > 1e-9 ? `Os pesos dos itens somam ${fmtPts(cl.somaPesos)}% (esperado: 100%)` : `Notas lançadas em ${cl.itens.length} itens (pesos somam 100%)`, "notas");
+          return check(cl.faltam === 0 && Math.abs(cl.somaPesos - 100) < 1e-9, cl.faltam ? `${cl.faltam === 1 ? "Falta 1 nota" : `Faltam ${cl.faltam} notas`} nos itens de nota` : Math.abs(cl.somaPesos - 100) > 1e-9 ? `Os pesos dos itens somam ${fmtPts(cl.somaPesos)}% (esperado: 100%)` : `Notas lançadas em ${cl.itens.length} itens (pesos somam 100%)`, "notas");
         })()}
       </ul>
     </section>
     <section class="ql-step">
-      <h4>📄 Ata de avaliação de currículos</h4>
+      <h4>Ata de avaliação de currículos</h4>
       <p class="bc-hint">Com cabeçalho da instituição, data por extenso, composição da banca, quadro de pontuação e classificação, observações, local e data e as assinaturas dos membros.</p>
       <label class="rb-field"><span>Observações gerais (entram na ata)</span><textarea class="form-textarea" data-p="obs" rows="4" placeholder="Ex.: critério de desempate aplicado, candidatos ausentes, recursos…">${escapeHtml(proc.obs || "")}</textarea></label>
       <label class="rb-switch"><input type="checkbox" data-bc-anexo ${proc.anexo !== false ? "checked" : ""}/><i></i><span>Incluir o anexo com a pontuação detalhada de cada candidato</span></label>
       <div class="ql-actions">
-        <button type="button" class="btn btn-secondary" data-bc="ata-previa" ${pronto ? "" : "disabled"}>👁 Pré-visualizar</button>
-        <button type="button" class="btn btn-primary" data-bc="ata" ${pronto ? "" : "disabled"}>📄 Salvar ata (PDF)</button>
+        <button type="button" class="btn btn-secondary" data-bc="ata-previa" ${pronto ? "" : "disabled"}>Pré-visualizar</button>
+        <button type="button" class="btn btn-primary" data-bc="ata" ${pronto ? "" : "disabled"}>Salvar ata (PDF)</button>
       </div>
       ${pronto ? "" : `<p class="bc-hint">Complete os itens da conferência para gerar a ata.</p>`}
     </section>
     <section class="ql-step">
-      <h4>📊 Planilha de pontuação</h4>
+      <h4>Planilha de pontuação</h4>
       <p class="bc-hint">Excel com a classificação e todos os itens pontuados de cada candidato, para anexar ao processo.</p>
-      <div class="ql-actions"><button type="button" class="btn btn-secondary" data-bc="xlsx" ${barema && proc.candidatos.length ? "" : "disabled"}>📊 Salvar planilha (Excel)</button></div>
+      <div class="ql-actions"><button type="button" class="btn btn-secondary" data-bc="xlsx" ${barema && proc.candidatos.length ? "" : "disabled"}>Salvar planilha (Excel)</button></div>
     </section>
   </div>`;
 }
@@ -846,8 +847,8 @@ function pontosPorColuna(l, chaveDe, porGrupo) {
 function abaDetalhamento(st, proc) {
   const pr = pontuar(st, proc);
   const { barema, linhas, comNota } = pr;
-  if (!proc.candidatos.length) return `<div class="bc-empty"><p>Nenhum candidato ainda.</p><button type="button" class="btn btn-primary" data-bc-tab="candidatos">📥 Importar candidatos</button></div>`;
-  if (!barema) return `<div class="bc-warn">⚠️ Escolha o barema na aba <button type="button" class="rb-link" data-bc-tab="processo">Processo</button>.</div>`;
+  if (!proc.candidatos.length) return `<div class="bc-empty"><p>Nenhum candidato ainda.</p><button type="button" class="btn btn-primary" data-bc-tab="candidatos">Importar candidatos</button></div>`;
+  if (!barema) return `<div class="bc-warn">Escolha o barema na aba <button type="button" class="rb-link" data-bc-tab="processo">Processo</button>.</div>`;
   const temGrupos = (barema.groups || []).length > 0;
   const porGrupo = temGrupos && Boolean(st.detGrupo);
   const { cols, chaveDe } = colunasDetalhe(barema, linhas, porGrupo, Boolean(st.detVazias));
@@ -868,14 +869,14 @@ function abaDetalhamento(st, proc) {
       if (aberto && l.sc) {
         const alvo = col ? cols.filter((x) => x.key === col) : cols.filter((x) => pc[x.key]?.items.length);
         exp = `<tr class="bc-dt-exp"><td colspan="${ncol}">
-          <div class="bc-dt-exp-h"><b>${escapeHtml(c.nome)}</b>${col ? `<span class="muted">· ${rotulo(alvo[0] || { nome: "" })}</span> <button type="button" class="rb-link" data-dt="${c.id}|">ver todos os itens</button>` : ""}
-            <span class="rb-lb-spacer"></span><button type="button" class="btn btn-secondary btn-sm" data-ir-cand="${c.id}">🔍 Detalhar currículo</button></div>
+          <div class="bc-dt-exp-h"><b>${escapeHtml(c.nome)}</b>${col ? `<span class="muted">, ${rotulo(alvo[0] || { nome: "" })}</span> <button type="button" class="rb-link" data-dt="${c.id}|">ver todos os itens</button>` : ""}
+            <span class="rb-lb-spacer"></span><button type="button" class="btn btn-secondary btn-sm" data-ir-cand="${c.id}">Detalhar currículo</button></div>
           ${alvo.length
             ? alvo
               .map((x) => {
                 const o = pc[x.key];
                 if (!o?.items.length) return `<div class="bc-dt-col"><div class="bc-g-head"><b>${rotulo(x)}</b><span>${fmtPts(0)}</span></div><p class="muted">Nenhum registro pontuado neste item.</p></div>`;
-                return `<div class="bc-dt-col"><div class="bc-g-head"><b>${rotulo(x)}</b><span>${o.items.length} registro(s) · ${fmtPts(o.pts)}</span></div>
+                return `<div class="bc-dt-col"><div class="bc-g-head"><b>${rotulo(x)}</b><span>${o.items.length} ${o.items.length === 1 ? "registro" : "registros"}, ${fmtPts(o.pts)}</span></div>
                   <ul class="bc-dt-list">${o.items.map((it) => itemRevisavel(st, c, it)).join("")}</ul></div>`;
               })
               .join("")
@@ -883,25 +884,25 @@ function abaDetalhamento(st, proc) {
         </td></tr>`;
       }
       return `<tr class="${c.ausente ? "bc-aus" : ""} ${aberto ? "bc-sel" : ""}">
-        <td class="bc-cand bc-dt-fix"><button type="button" class="bc-nome" data-dt="${c.id}|" aria-expanded="${aberto}">${aberto ? "▾" : "▸"} ${escapeHtml(c.nome)}</button>${l.revisados?.length ? `<div><span class="bc-tag rev">${l.revisados.length} revisada(s)</span></div>` : ""}</td>
+        <td class="bc-cand bc-dt-fix"><button type="button" class="bc-nome" data-dt="${c.id}|" aria-expanded="${aberto}">${icone(aberto ? "down" : "right", 16)} ${escapeHtml(c.nome)}</button>${l.revisados?.length ? `<div><span class="bc-tag rev">${l.revisados.length} ${l.revisados.length === 1 ? "revisada" : "revisadas"}</span></div>` : ""}</td>
         ${cols
           .map((x) => {
             const v = pc[x.key]?.pts || 0;
             const n = pc[x.key]?.items.length || 0;
             const rev = pc[x.key]?.items.some((it) => it.revisado);
-            return `<td class="num"><button type="button" class="bc-dt-cel ${v || n ? "" : "zero"} ${col === x.key && aberto ? "on" : ""} ${rev ? "rev" : ""}" data-dt="${c.id}|${escapeHtml(x.key)}" title="${escapeHtml(x.nome)}: ${n} registro(s)${rev ? " · com nota revisada" : ""}" ${l.carregando ? "disabled" : ""}>${l.carregando ? "…" : fmtPts(v)}</button></td>`;
+            return `<td class="num"><button type="button" class="bc-dt-cel ${v || n ? "" : "zero"} ${col === x.key && aberto ? "on" : ""} ${rev ? "rev" : ""}" data-dt="${c.id}|${escapeHtml(x.key)}" title="${escapeHtml(x.nome)}: ${n} ${n === 1 ? "registro" : "registros"}${rev ? ", com nota revisada" : ""}" ${l.carregando ? "disabled" : ""}>${l.carregando ? "…" : fmtPts(v)}</button></td>`;
           })
           .join("")}
         <td class="num">${l.carregando ? "…" : fmtPts(l.bruto)}</td>
         <td class="num"><input class="form-input bc-aj" type="number" step="0.01" data-aj="${c.id}" value="${Number(c.ajuste) || ""}" placeholder="0" title="Ajuste da banca (+/−); explique o motivo na observação do candidato (Detalhar currículo)"/></td>
         <td class="num bc-total">${c.ausente ? "ausente" : l.carregando ? "…" : fmtPts(l.total)}</td>
-        ${comNota ? `<td class="num bc-nota">${l.nota != null ? fmtPts(l.nota) : "—"}</td>` : ""}
+        ${comNota ? `<td class="num bc-nota">${l.nota != null ? fmtPts(l.nota) : ""}</td>` : ""}
       </tr>${exp}`;
     })
     .join("");
   return `<div class="ql-step">
     <div class="pd-toolbar">
-      <div class="bc-summary">Pontos de cada candidato por ${porGrupo ? "grupo" : "item"} do barema <b>${escapeHtml(barema.name)}</b>. Clique no nome para ver os registros que compõem a nota, ou numa célula para ver só aquele item; ✏️ edita a nota de um registro.</div>
+      <div class="bc-summary">Pontos por ${porGrupo ? "grupo" : "item"} do barema <b>${escapeHtml(barema.name)}</b>. Clique no nome ou numa célula para expandir os registros.</div>
       <div class="pd-toolbar-actions">
         ${temGrupos ? `<div class="seg"><button type="button" data-dt-modo="item" class="${porGrupo ? "" : "on"}">Por item</button><button type="button" data-dt-modo="grupo" class="${porGrupo ? "on" : ""}">Por grupo</button></div>` : ""}
         <label class="rb-switch"><input type="checkbox" data-dt-vazias ${st.detVazias ? "checked" : ""}/><i></i><span>Mostrar itens sem pontos</span></label>
@@ -1173,7 +1174,7 @@ function bind(view, st, proc) {
       const td = o.querySelector(`[data-media="${nc}"]`);
       if (td) {
         const vals = [...o.querySelectorAll(`.bc-nota-in[data-nc="${nc}"]`)].map((x) => numNota(x.value)).filter((x) => x != null);
-        td.textContent = vals.length ? fmtPts(vals.reduce((a, b) => a + b, 0) / vals.length) : "—";
+        td.textContent = vals.length ? fmtPts(vals.reduce((a, b) => a + b, 0) / vals.length) : "";
       }
       salvarDepois();
     });
@@ -1362,12 +1363,12 @@ async function gerarAta(st, proc, view = null) {
   // nenhuma ata sem a revisão de todos os currículos dos candidatos presentes
   const pend = pendentesRevisao(proc);
   if (pend.length) {
-    showToast(`A ata não pode ser emitida: ${pend.length} currículo(s) ainda sem revisão (${pend.map((c) => c.nome).join(", ")}). Marque cada candidato como “Revisado” ou “Ausente” na aba Candidatos.`, "error", 9000);
+    showToast(`A ata não pode ser emitida: ${pend.length} ${pend.length === 1 ? "currículo sem revisão" : "currículos sem revisão"} (${pend.map((c) => c.nome).join(", ")}). Marque cada candidato como Revisado ou Ausente na aba Candidatos.`, "error", 9000);
     return;
   }
   const cl = classificar(st, proc);
   const { barema, colunas, linhas, comNota } = cl;
-  if (cl.temItens && cl.faltam && !view && !window.confirm(`Faltam ${cl.faltam} nota(s) nos itens de nota; elas contam como zero na nota final. Gerar a ata mesmo assim?`)) return;
+  if (cl.temItens && cl.faltam && !view && !window.confirm(`${cl.faltam === 1 ? "Falta 1 nota" : `Faltam ${cl.faltam} notas`} nos itens de nota; elas contam como zero na nota final. Gerar a ata mesmo assim?`)) return;
   const membros = (proc.membros || []).map((id) => st.cfg.membros.find((m) => m.id === id)).filter(Boolean);
   if (!membros.length && !view && !window.confirm("Nenhum membro da banca foi escolhido para este processo; a ata sairá sem assinaturas. Gerar mesmo assim?")) return;
   if (linhas.some((l) => l.carregando)) return showToast("Aguarde: ainda carregando os currículos.", "info");
@@ -1413,7 +1414,7 @@ async function gerarAta(st, proc, view = null) {
     });
     if (view) {
       if (!view.previewer) return showToast("Visualizador indisponível.", "error");
-      view.previewer.openPdfBytes(bytes, nomeArq, "Prévia da ata · use “Salvar ata (PDF)” para gravar");
+      view.previewer.openPdfBytes(bytes, nomeArq, "Prévia da ata (use Salvar ata para gravar)");
       return;
     }
     const saved = await api.writeReport(bytes);

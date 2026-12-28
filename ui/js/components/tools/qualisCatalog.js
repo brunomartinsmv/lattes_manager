@@ -3,7 +3,7 @@
 
 import { api } from "../../api.js";
 import { escapeHtml, renderQualisBadge, showToast } from "../../utils.js";
-import { QUALIS_ORDER, QUALIS_COLOR, arc } from "../charts.js";
+import { QUALIS_ORDER, QUALIS_COLOR, arc } from "../../paleta.js";
 import { attachTip, hideTip } from "./chartTip.js";
 
 const PAGE = 200;
@@ -58,7 +58,7 @@ function donut(id, title, sub, counts, unit, c) {
       const gap = keys.length > 1 ? 0.012 : 0;
       const dim = sel.size && !sel.has(k) ? " dim" : "";
       s += `<path class="slice ql-slice${dim}" style="--d:${i * 50}ms" d="${arc(cx, cy, R, r, a0, a1 - gap)}" fill="${colorOf(k)}" data-estrato="${escapeHtml(k)}"
-        data-tip="<b>Qualis ${escapeHtml(k)}</b><br>${fmt(counts[k])} ${unit} · ${pct(counts[k], tot)}%<br><small>Clique para filtrar</small>"/>`;
+        data-tip="<b>Qualis ${escapeHtml(k)}</b><br>${fmt(counts[k])} ${unit}, ${pct(counts[k], tot)}%<br><small>Clique para filtrar</small>"/>`;
       a0 = a1;
     });
     s += `<text x="${cx}" y="${cy - 4}" text-anchor="middle" class="donut-n">${fmt(tot)}</text><text x="${cx}" y="${cy + 16}" text-anchor="middle" class="ax">${unit}</text>`;
@@ -108,18 +108,18 @@ function renderBody(view, st, host) {
       ${presentes.map((k) => `<button type="button" class="ql-chip ${c.estratos.has(k) ? "on" : ""}" data-estrato="${k}" aria-pressed="${c.estratos.has(k)}"><i style="background:${colorOf(k)}"></i>${k}</button>`).join("")}
       ${filtered ? `<button type="button" class="btn btn-secondary btn-sm" id="ql-cat-clear">Limpar filtros</button>` : ""}
     </div>
-    <div class="ql-cat-count">${fmt(rows.length)} periódico(s)${rows.length !== all.length ? ` de ${fmt(all.length)}` : ""}</div>
+    <div class="ql-cat-count">${fmt(rows.length)} ${rows.length === 1 ? "periódico" : "periódicos"}${rows.length !== all.length ? ` de ${fmt(all.length)}` : ""}</div>
     ${shown.length
       ? `<div class="tl-table"><table class="data-table pd-table ql-cat-table">
         <thead><tr><th>Revista</th><th>ISSN</th><th>Estrato</th><th title="Artigos do banco publicados nesta revista">Meus artigos</th></tr></thead>
         <tbody>${shown.map((r) => `<tr class="${r.artigos ? "ql-mine" : ""}">
           <td>${escapeHtml(r.titulo)}</td>
-          <td class="mono">${escapeHtml(r.issn || "—")}</td>
+          <td class="mono">${escapeHtml(r.issn || "")}</td>
           <td>${renderQualisBadge(r.estrato)}</td>
-          <td class="ql-n">${r.artigos ? `<b>${fmt(r.artigos)}</b>` : `<span class="muted">—</span>`}</td>
+          <td class="ql-n">${r.artigos ? `<b>${fmt(r.artigos)}</b>` : ""}</td>
         </tr>`).join("")}</tbody></table></div>
         ${rows.length > shown.length ? `<div class="pd-more"><button type="button" class="btn btn-secondary btn-sm" id="ql-cat-more">Mostrar mais ${fmt(Math.min(PAGE, rows.length - shown.length))}</button> <span>Mostrando ${fmt(shown.length)} de ${fmt(rows.length)}.</span></div>` : ""}`
-      : `<p class="pd-empty">Nenhum periódico com estes filtros.</p>`}`;
+      : `<p class="pd-empty">Nenhum periódico com estes filtros. Limpe a busca ou os estratos.</p>`}`;
 
   const toggle = (k) => {
     c.estratos.has(k) ? c.estratos.delete(k) : c.estratos.add(k);
@@ -173,7 +173,7 @@ export function renderCatalog(view, st, root) {
           <option value="estrato" ${c.sort === "estrato" ? "selected" : ""}>Ordenar por estrato</option>
           <option value="artigos" ${c.sort === "artigos" ? "selected" : ""}>Ordenar por meus artigos</option>
         </select>
-        <button type="button" class="btn btn-secondary btn-sm" id="ql-cat-export">⬇️ Exportar .xlsx</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="ql-cat-export">Exportar .xlsx</button>
       </div>
     </div>
     <div id="ql-cat-body"></div>`;
@@ -208,7 +208,7 @@ export function renderCatalog(view, st, root) {
         columns: ["Revista", "ISSN", "Estrato", "Meus artigos"],
         rows: rows.map((r) => [r.titulo, r.issn || "", r.estrato, r.artigos]),
       }]);
-      showToast(`📊 ${fmt(rows.length)} periódico(s) exportados: ${saved.split(/[\\/]/).pop()}`, "success", 4500);
+      showToast(`${fmt(rows.length)} ${rows.length === 1 ? "periódico exportado" : "periódicos exportados"}: ${saved.split(/[\\/]/).pop()}`, "success", 4500);
       api.revealInExplorer(saved).catch(() => { });
     } catch (e) {
       showToast(`Falha ao exportar: ${e}`, "error");

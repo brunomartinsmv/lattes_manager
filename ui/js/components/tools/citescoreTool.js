@@ -5,16 +5,16 @@
 
 import { api } from "../../api.js";
 import { escapeHtml, showToast } from "../../utils.js";
-import { arc } from "../charts.js";
+import { arc } from "../../paleta.js";
 import { attachTip, hideTip } from "./chartTip.js";
 import { invalidateMetrics } from "../../journalMetrics.js";
 
 const TOOL_ID = "citescore";
 const PAGE = 200;
 const fmt = (n) => Number(n || 0).toLocaleString("pt-BR");
-const fmt1 = (n) => (n == null ? "—" : Number(n).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
-const fmt3 = (n) => (n == null ? "—" : Number(n).toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 3 }));
-const pct = (n, t) => (t ? `${Number((n / t) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%` : "—");
+const fmt1 = (n) => (n == null ? "" : Number(n).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+const fmt3 = (n) => (n == null ? "" : Number(n).toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 3 }));
+const pct = (n, t) => (t ? `${Number((n / t) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%` : "");
 const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** Quartil do Scopus pelo percentil: Q1 = 75–99, Q2 = 50–74, Q3 = 25–49, Q4 = 0–24. */
@@ -27,8 +27,8 @@ const qColor = (q) => `var(--cs-${q.toLowerCase()})`;
 
 function qBadge(p) {
   const q = quartil(p);
-  if (!q) return `<span class="cs-q none">—</span>`;
-  return `<span class="cs-q ${q.toLowerCase()}" title="Percentil ${p} (${q})">${q} · ${p}</span>`;
+  if (!q) return "";
+  return `<span class="cs-q ${q.toLowerCase()}" title="Percentil ${p} (${q})">${q} (${p})</span>`;
 }
 
 // ---------------- gráficos ----------------
@@ -41,7 +41,7 @@ function donut(parts, centro, unidade) {
   const vis = parts.filter((p) => p.value);
   vis.forEach((p, i) => {
     const a1 = a0 + (p.value / tot) * Math.PI * 2;
-    s += `<path class="slice" style="--d:${i * 60}ms" d="${arc(cx, cy, R, r, a0, a1 - (vis.length > 1 ? 0.012 : 0))}" fill="${p.color}" data-tip="<b>${escapeHtml(p.label)}</b><br>${fmt(p.value)} ${unidade} · ${pct(p.value, tot)}"/>`;
+    s += `<path class="slice" style="--d:${i * 60}ms" d="${arc(cx, cy, R, r, a0, a1 - (vis.length > 1 ? Math.min(0.012, (a1 - a0) * 0.3) : 0))}" fill="${p.color}" data-tip="<b>${escapeHtml(p.label)}</b><br>${fmt(p.value)} ${unidade}, ${pct(p.value, tot)}"/>`;
     a0 = a1;
   });
   s += `<text x="${cx}" y="${cy - 4}" text-anchor="middle" class="donut-n">${escapeHtml(centro)}</text><text x="${cx}" y="${cy + 16}" text-anchor="middle" class="ax">${escapeHtml(unidade)}</text>`;
@@ -73,7 +73,7 @@ function decis(valores) {
     const h = Hc - P.b - y(v);
     const q = quartil(i * 10 + 5);
     if (v) s += `<path d="M${x},${Hc - P.b}V${y(v) + Math.min(4, h)}Q${x},${y(v)} ${x + 4},${y(v)}H${x + bw - 4}Q${x + bw},${y(v)} ${x + bw},${y(v) + Math.min(4, h)}V${Hc - P.b}Z" fill="${qColor(q)}"/>`;
-    s += `<rect x="${P.l + iw * i}" y="${P.t}" width="${iw}" height="${Hc - P.t - P.b}" fill="transparent" class="bb-hit" data-tip="<b>Percentil ${i * 10}–${i * 10 + 9}</b> (${q})<br>${fmt(v)} artigo(s)"/>`;
+    s += `<rect x="${P.l + iw * i}" y="${P.t}" width="${iw}" height="${Hc - P.t - P.b}" fill="transparent" class="bb-hit" data-tip="<b>Percentil ${i * 10}–${i * 10 + 9}</b> (${q})<br>${fmt(v)} ${v === 1 ? "artigo" : "artigos"}"/>`;
     s += `<text x="${x + bw / 2}" y="${Hc - 8}" text-anchor="middle" class="ax">${i * 10}</text>`;
   });
   return `<svg viewBox="0 0 ${Wc} ${Hc}" class="svg bb-chart" role="img" aria-label="Artigos por faixa de percentil">${s}</svg>`;
@@ -82,7 +82,7 @@ function decis(valores) {
 // ---------------- tela ----------------
 
 function progText(p) {
-  return `${fmt(p.done)} de ${fmt(p.total)} revista(s)${p.issn ? ` · consultando <span class="mono">${escapeHtml(p.issn)}</span>` : ""}`;
+  return `${fmt(p.done)} de ${fmt(p.total)} ${p.total === 1 ? "revista" : "revistas"}${p.issn ? `, consultando <span class="mono">${escapeHtml(p.issn)}</span>` : ""}`;
 }
 
 async function load(view, st) {
@@ -125,14 +125,14 @@ export function renderCitescoreTool(view) {
     <div class="ql-step">
       <div>
         <b>1. Chave da API da Elsevier</b>
-        <p>${chave?.configurada ? `✅ Chave configurada (termina em <span class="mono">${escapeHtml(chave.final_chave || "")}</span>).` : "Nenhuma chave configurada ainda."}</p>
+        <p>${chave?.configurada ? `Chave configurada (termina em <span class="mono">${escapeHtml(chave.final_chave || "")}</span>).` : "Nenhuma chave configurada ainda."}</p>
         <div class="cs-key">
           <input type="password" id="cs-key" class="form-input" placeholder="${chave?.configurada ? "Colar uma nova chave para trocar" : "Cole aqui a sua API Key"}" autocomplete="off" spellcheck="false" aria-label="Chave da API da Elsevier" />
-          <button type="button" class="btn btn-primary btn-sm" id="cs-save">Salvar</button>
+          <button type="button" class="btn ${chave?.configurada ? "btn-secondary" : "btn-primary"} btn-sm" id="cs-save">Salvar</button>
           <button type="button" class="btn btn-secondary btn-sm" id="cs-test" ${st.testing ? "disabled" : ""}>${st.testing ? "Testando…" : "Testar"}</button>
           ${chave?.configurada ? `<button type="button" class="btn btn-secondary btn-sm" id="cs-del">Remover</button>` : ""}
         </div>
-        ${st.teste ? `<p class="cs-test ${st.teste.ok ? (st.teste.sem_percentil ? "warn" : "ok") : "bad"}">${st.teste.ok ? (st.teste.sem_percentil ? "⚠️" : "✅") : "❌"} ${escapeHtml(st.teste.mensagem)}</p>` : ""}
+        ${st.teste ? `<p class="cs-test ${st.teste.ok ? (st.teste.sem_percentil ? "warn" : "ok") : "bad"}">${escapeHtml(st.teste.mensagem)}</p>` : ""}
         ${chave?.configurada && !st.showGuide ? `<button type="button" class="cs-link" id="cs-guide">Como obter a chave</button>` : guiaChave()}
       </div>
     </div>`;
@@ -148,12 +148,12 @@ export function renderCitescoreTool(view) {
     <div class="ql-step">
       <div>
         <b>2. Consultar as revistas dos seus artigos</b>
-        <p>O app consulta o CiteScore de cada revista pelo ISSN e guarda só o <b>ano corrente do CiteScore</b> (consultar de novo substitui). ${fmt(d.revistas.length)} revista(s) já consultada(s); <b>${fmt(d.pendentes)}</b> ainda não.${semIssn ? ` ${fmt(semIssn)} artigo(s) estão sem ISSN e não entram.` : ""}</p>
+        <p>Guarda o ano corrente do CiteScore por ISSN (nova consulta substitui). ${fmt(d.revistas.length)} ${d.revistas.length === 1 ? "revista consultada" : "revistas consultadas"}, <b>${fmt(d.pendentes)}</b> pendentes.${semIssn ? ` ${fmt(semIssn)} ${semIssn === 1 ? "artigo sem ISSN não entra" : "artigos sem ISSN não entram"}.` : ""}</p>
         ${prog ? `<div class="cs-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${prog.total}" aria-valuenow="${prog.done}"><div style="width:${prog.total ? (prog.done / prog.total) * 100 : 0}%"></div></div><p class="pd-meta" id="cs-prog-txt">${progText(prog)}</p>` : ""}
       </div>
       <div class="ql-actions">
-        <button type="button" class="btn btn-primary btn-sm" id="cs-fetch" ${!chave?.configurada || st.busy || !d.pendentes ? "disabled" : ""}>${st.busy ? "Consultando…" : `🔎 Consultar novas (${fmt(d.pendentes)})`}</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="cs-fetch-all" ${!chave?.configurada || st.busy || !d.revistas.length ? "disabled" : ""} title="Consulta de novo todas as revistas (atualiza para o CiteScore mais recente)">🔄 Atualizar todas</button>
+        <button type="button" class="btn ${chave?.configurada ? "btn-primary" : "btn-secondary"} btn-sm" id="cs-fetch" ${!chave?.configurada || st.busy || !d.pendentes ? "disabled" : ""}>${st.busy ? "Consultando…" : `Consultar novas (${fmt(d.pendentes)})`}</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="cs-fetch-all" ${!chave?.configurada || st.busy || !d.revistas.length ? "disabled" : ""} title="Consulta de novo todas as revistas (atualiza para o CiteScore mais recente)">Atualizar todas</button>
         ${semIssn ? `<button type="button" class="btn btn-secondary btn-sm" id="cs-issn" ${st.busy ? "disabled" : ""}>Buscar ISSN pela OpenAlex</button>` : ""}
       </div>
     </div>`;
@@ -194,12 +194,12 @@ function renderResultados(st, d) {
   const artigosDe = (issn) => artigos.filter((a) => a.issn === issn).sort((x, y) => (y.ano ?? 0) - (x.ano ?? 0));
 
   return `
-    ${semPercentil ? `<p class="cs-test warn">⚠️ A sua chave trouxe o CiteScore, mas não os percentis (a Elsevier não liberou a visão completa). Veja as orientações no passo 1.</p>` : ""}
+    ${semPercentil ? `<p class="cs-test warn">A sua chave trouxe o CiteScore, mas não os percentis (a Elsevier não liberou a visão completa). Veja as orientações no passo 1.</p>` : ""}
     <div class="ql-tiles bb-tiles">
       <div class="pd-tile good"><b>${fmt(scopus.length)}</b><span>revistas no Scopus</span><small class="bb-tile-x">de ${fmt(d.revistas.length)} consultadas</small></div>
       <div class="pd-tile good"><b>${fmt(comCs.length)}</b><span>artigos com CiteScore</span><small class="bb-tile-x">de ${fmt(artigos.length)} artigos</small></div>
-      <div class="pd-tile good"><b>${pct(porQ.Q1, comPct.length)}</b><span>dos artigos em Q1</span><small class="bb-tile-x">${fmt(porQ.Q1)} artigo(s), percentil ≥ 75</small></div>
-      <div class="pd-tile good"><b>${mediana ?? "—"}</b><span>percentil mediano</span><small class="bb-tile-x">melhor área de cada revista</small></div>
+      <div class="pd-tile good"><b>${pct(porQ.Q1, comPct.length)}</b><span>dos artigos em Q1</span><small class="bb-tile-x">${fmt(porQ.Q1)} ${porQ.Q1 === 1 ? "artigo" : "artigos"}, percentil ≥ 75</small></div>
+      <div class="pd-tile good"><b>${mediana ?? ""}</b><span>percentil mediano</span><small class="bb-tile-x">melhor área de cada revista</small></div>
     </div>
     <div class="bb-grid2">
       <div class="card"><div class="card-h"><h3>Meus artigos por quartil</h3><span>CiteScore ${ano || ""}, melhor área da revista</span></div>
@@ -218,7 +218,7 @@ function renderResultados(st, d) {
         <div class="pd-toolbar-actions">
           <select id="cs-tipo" class="form-select" aria-label="Quais revistas"><option value="scopus" ${f.tipo === "scopus" ? "selected" : ""}>No Scopus (${fmt(scopus.length)})</option><option value="fora" ${f.tipo === "fora" ? "selected" : ""}>Fora do Scopus (${fmt(d.revistas.length - scopus.length)})</option></select>
           <select id="cs-sort" class="form-select" aria-label="Ordenar"><option value="percentil" ${f.sort === "percentil" ? "selected" : ""}>Maior percentil</option><option value="citescore" ${f.sort === "citescore" ? "selected" : ""}>Maior CiteScore</option><option value="artigos" ${f.sort === "artigos" ? "selected" : ""}>Mais artigos meus</option><option value="nome" ${f.sort === "nome" ? "selected" : ""}>Nome</option></select>
-          <button type="button" class="btn btn-secondary btn-sm" id="cs-xlsx">⬇️ Exportar .xlsx</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="cs-xlsx">Exportar .xlsx</button>
         </div>
       </div>
       ${f.tipo === "scopus" ? `<div class="ql-chips" role="group" aria-label="Filtrar por quartil"><span class="ql-chips-l">Quartil:</span>${QS.map((qq) => `<button type="button" class="ql-chip ${f.qs.has(qq) ? "on" : ""}" data-q="${qq}" aria-pressed="${f.qs.has(qq)}"><i style="background:${qColor(qq)}"></i>${qq}</button>`).join("")}</div>` : ""}
@@ -228,27 +228,27 @@ function renderResultados(st, d) {
           const open = st.open === r.issn;
           const best = r.areas?.[0];
           return `<tr class="${open ? "open" : ""}">
-            <td><button type="button" class="bb-name" data-open="${escapeHtml(r.issn)}" aria-expanded="${open}">${escapeHtml(r.titulo || "(fora do Scopus)")}</button><div class="pd-meta mono">${escapeHtml(r.issn)}${r.editora ? ` · ${escapeHtml(r.editora)}` : ""}</div></td>
-            <td>${escapeHtml(r.area || "—")}${best?.posicao ? `<div class="pd-meta">posição ${fmt(best.posicao)}</div>` : ""}</td>
+            <td><button type="button" class="bb-name" data-open="${escapeHtml(r.issn)}" aria-expanded="${open}">${escapeHtml(r.titulo || "(fora do Scopus)")}</button><div class="pd-meta mono">${escapeHtml(r.issn)}${r.editora ? `, ${escapeHtml(r.editora)}` : ""}</div></td>
+            <td>${escapeHtml(r.area || "")}${best?.posicao ? `<div class="pd-meta">posição ${fmt(best.posicao)}</div>` : ""}</td>
             <td>${qBadge(r.percentil)}</td>
-            <td class="ql-n">${r.citescore != null && r.url ? `<button type="button" class="cs-link mono" data-url="${escapeHtml(r.url)}" title="Abrir no Scopus">${fmt1(r.citescore)}</button><div class="pd-meta">${r.ano ?? ""}</div>` : "—"}</td>
+            <td class="ql-n">${r.citescore != null && r.url ? `<button type="button" class="cs-link mono" data-url="${escapeHtml(r.url)}" title="Abrir no Scopus">${fmt1(r.citescore)}</button><div class="pd-meta">${r.ano ?? ""}</div>` : ""}</td>
             <td class="ql-n mono">${fmt3(r.sjr)}</td>
             <td class="ql-n mono">${fmt3(r.snip)}</td>
             <td class="ql-n"><b>${fmt(r.artigos)}</b></td>
           </tr>${open ? `<tr class="bb-detail"><td colspan="7">
-            ${r.areas?.length ? `<div class="pd-meta">Todas as áreas: ${r.areas.map((a) => `${escapeHtml(a.area)} ${qBadge(a.percentil)}${a.posicao ? ` (posição ${fmt(a.posicao)})` : ""}`).join(" · ")}</div>` : ""}
+            ${r.areas?.length ? `<div class="pd-meta">Todas as áreas: ${r.areas.map((a) => `${escapeHtml(a.area)} ${qBadge(a.percentil)}${a.posicao ? ` (posição ${fmt(a.posicao)})` : ""}`).join(", ")}</div>` : ""}
             <ul class="bb-prods">${artigosDe(r.issn).map((a) => `<li><span class="mono">${a.ano ?? "s/ano"}</span> ${escapeHtml(a.titulo)}</li>`).join("")}</ul>
             ${r.consultado_em ? `<div class="pd-meta">Consultado em ${escapeHtml(r.consultado_em)}</div>` : ""}
           </td></tr>` : ""}`;
         }).join("")}</tbody></table></div>
         ${rows.length > shown.length ? `<div class="pd-more"><button type="button" class="btn btn-secondary btn-sm" id="cs-more">Mostrar mais</button> <span>Mostrando ${fmt(shown.length)} de ${fmt(rows.length)}.</span></div>` : ""}`
-        : `<p class="pd-empty">Nenhuma revista com estes filtros.</p>`}
+        : `<p class="pd-empty">Nenhuma revista com estes filtros. Limpe a busca ou desmarque os quartis.</p>`}
     </div>
-    <p class="cs-attr">Métricas de periódicos: <b>Powered by Scopus</b> (Elsevier) — CiteScore${ano ? ` ${ano}` : ""}, SJR e SNIP. Cada CiteScore leva à página da revista no Scopus.</p>`;
+    <p class="cs-attr">Métricas de periódicos: <b>Powered by Scopus</b> (Elsevier), CiteScore${ano ? ` ${ano}` : ""}, SJR e SNIP. Cada CiteScore abre a página da revista no Scopus.</p>`;
 }
 
 function finish(view, st, body) {
-  view.shell("CiteScore e percentil (Scopus)", "CiteScore, percentil e quartil das revistas dos seus artigos, pela API da Elsevier (Scopus).", body);
+  view.shell("CiteScore e percentil", "", body);
   const el = view.el;
   const rerender = () => renderCitescoreTool(view);
   attachTip(el);
@@ -311,7 +311,7 @@ function finish(view, st, body) {
     });
     try {
       const r = await api.citescoreFetch(todos);
-      const msg = `${fmt(r.consultadas)} revista(s) consultada(s): ${fmt(r.encontradas)} no Scopus, ${fmt(r.nao_encontradas)} fora.`;
+      const msg = `${fmt(r.consultadas)} ${r.consultadas === 1 ? "revista consultada" : "revistas consultadas"}: ${fmt(r.encontradas)} no Scopus, ${fmt(r.nao_encontradas)} fora.`;
       if (r.erro) showToast(`${msg} Parou: ${r.erro}`, "warning", 12000);
       else showToast(r.sem_percentil ? `${msg} Atenção: a chave não trouxe os percentis.` : msg, r.sem_percentil ? "warning" : "success", 7000);
     } catch (e) {
@@ -335,7 +335,7 @@ function finish(view, st, body) {
     rerender();
     try {
       const r = await api.fillIssnOpenalex();
-      showToast(r.consultados ? `ISSN encontrado para ${fmt(r.preenchidos)} de ${fmt(r.consultados)} artigo(s) com DOI.` : "Todos os artigos com DOI já têm ISSN.", "success", 6000);
+      showToast(r.consultados ? `ISSN encontrado para ${fmt(r.preenchidos)} de ${fmt(r.consultados)} ${r.consultados === 1 ? "artigo" : "artigos"} com DOI.` : "Todos os artigos com DOI já têm ISSN.", "success", 6000);
     } catch (e) {
       showToast(`Erro ao consultar a OpenAlex: ${e}`, "error");
     }
@@ -395,6 +395,6 @@ async function exportXlsx(st) {
       }),
     },
   ]);
-  showToast(`📊 Planilha salva: ${saved.split(/[\\/]/).pop()}`, "success", 4500);
+  showToast(`Planilha salva: ${saved.split(/[\\/]/).pop()}`, "success", 4500);
   api.revealInExplorer(saved).catch(() => { });
 }

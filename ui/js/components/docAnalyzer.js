@@ -4,24 +4,9 @@
 import { api } from "../api.js";
 import { easyClose } from "../theme.js";
 import { CATEGORY_SCHEMAS, escapeHtml, getCategoryMappings, showToast } from "../utils.js";
-import { PALETTE } from "./charts.js";
+import { PALETTE } from "../paleta.js";
 
 const IMG = /\.(png|jpe?g|webp|bmp|gif|tiff?)$/i;
-const ICONS = {
-  dadosgerais: "👤",
-  formacao: "🎓",
-  atuacao: "💼",
-  projetos: "🔬",
-  producoes: "📄",
-  patentes: "💡",
-  inovacao: "🚀",
-  educacao_popularizacao: "📢",
-  eventos: "🎙️",
-  orientacoes: "👥",
-  bancas: "⚖️",
-  encargos: "🏛️",
-  disciplinas: "📚",
-};
 
 // ---------- OCR (tesseract.js empacotado, offline) ----------
 let ocrWorker = null;
@@ -186,7 +171,7 @@ export class DocAnalyzer {
 
   /** Mostra o progresso, obtém o texto por OCR (`getText(onProgress)`) e classifica. */
   async withOcrText(path, token, getText) {
-    this.loading("Reconhecendo o texto (OCR)…", "imagem ou PDF digitalizado — pode levar alguns segundos", 0);
+    this.loading("Reconhecendo o texto (OCR)…", "Imagem ou PDF digitalizado; pode levar alguns segundos.", 0);
     const text = await getText((p, st) => {
       if (token !== this.token) return;
       const bar = this.overlay.querySelector(".tl-progress i");
@@ -209,7 +194,6 @@ export class DocAnalyzer {
     const c = r.campos || {};
     const pct = (p) => `${Math.round(p * 100)}%`;
     const label = (cat) => CATEGORY_SCHEMAS[cat]?.group || cat;
-    const icon = (cat) => CATEGORY_SCHEMAS[cat]?.icon || ICONS[cat] || "🗂️";
     const color = (cat) => PALETTE[cat] || CATEGORY_SCHEMAS[cat]?.color || "#6366f1";
     this.tipo = this.tipo && this.tipoCat === cur?.category ? this.tipo : cur?.tipo;
     this.tipoCat = cur?.category;
@@ -232,19 +216,19 @@ export class DocAnalyzer {
     this.overlay.innerHTML = `
       <div class="modal-dialog da-dialog">
         <header class="da-head">
-          <div><span class="rb-kicker">Classificação automática</span><h2>${escapeHtml(this.name)}</h2>
-            <p>${r.chars ? `${r.chars.toLocaleString("pt-BR")} letras lidas${this.ocr ? " por OCR" : ""}` : "sem texto legível"} · aprendido com ${r.treino} comprovantes seus</p></div>
+          <div><h2>${escapeHtml(this.name)}</h2>
+            <p>${r.chars ? `${r.chars.toLocaleString("pt-BR")} letras lidas${this.ocr ? " por OCR" : ""}` : "Sem texto legível"}, com base em ${r.treino} ${r.treino === 1 ? "comprovante" : "comprovantes"}</p></div>
           <button type="button" class="btn-close-modal" data-x>&times;</button>
         </header>
         <div class="da-body">
           ${
             r.registros?.length
-              ? `<section class="da-match"><div class="rb-label">📎 Parece ser o comprovante de um registro já cadastrado</div>
+              ? `<section class="da-match"><div class="rb-label">Parece ser o comprovante de um registro já cadastrado</div>
               ${r.registros
                 .map(
                   (m, i) => `<div class="da-rec"><span class="da-dot" style="--c:${color(m.category)}"></span>
-                  <div><b>${escapeHtml(m.label || `#${m.id}`)}</b><small>${escapeHtml(label(m.category))} · #${m.id}${m.ano ? ` · ${m.ano}` : ""} · ${m.via === "doi" ? "mesmo DOI" : `${pct(m.score)} do texto confere`}</small></div>
-                  <button type="button" class="btn btn-primary btn-sm" data-attach="${i}">Anexar a este registro</button></div>`
+                  <div><b>${escapeHtml(m.label || `#${m.id}`)}</b><small>${escapeHtml(label(m.category))}, #${m.id}${m.ano ? `, ${m.ano}` : ""}, ${m.via === "doi" ? "mesmo DOI" : `${pct(m.score)} semelhante`}</small></div>
+                  <button type="button" class="btn btn-secondary btn-sm" data-attach="${i}">Anexar</button></div>`
                 )
                 .join("")}</section>`
               : ""
@@ -253,7 +237,6 @@ export class DocAnalyzer {
             cur
               ? `<section class="da-main" style="--c:${color(cur.category)}">
               <div class="da-best">
-                <span class="da-ic">${icon(cur.category)}</span>
                 <div class="da-best-t"><small>Atividade sugerida</small><b>${escapeHtml(label(cur.category))}</b>
                   <div class="da-tipo">Tipo:
                     <select class="form-select" data-tipo>${(tipos.length ? tipos : [cur.tipo]).map((t) => `<option ${t === this.tipo ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}</select>
@@ -264,17 +247,17 @@ export class DocAnalyzer {
                 .map((s, i) => (i === this.pick ? "" : `<button type="button" class="da-alt" data-pick="${i}" style="--c:${color(s.category)}"><i></i>${escapeHtml(label(s.category))} <b>${pct(s.prob)}</b></button>`))
                 .join("")}</div>` : ""}
             </section>`
-              : `<div class="tl-empty">Não foi possível sugerir uma categoria — escolha manualmente.</div>`
+              : `<div class="tl-empty">Não foi possível identificar a categoria. Escolha abaixo.</div>`
           }
           ${fields.length ? `<section><div class="rb-label">Informações encontradas no documento</div><div class="da-fields">${fields.map(([k, v]) => `<div><span>${k}</span><b>${escapeHtml(String(v))}</b></div>`).join("")}</div></section>` : ""}
-          ${r.cita_usuario === false ? '<p class="dd-note">⚠️ O documento não cita o seu nome (do Perfil). Confira se é mesmo um comprovante seu antes de cadastrar.</p>' : ""}
-          ${r.chars < 60 && !this.ocr ? '<p class="dd-note">⚠️ O arquivo não tem texto selecionável e o OCR não encontrou uma imagem legível. A sugestão usa só o nome do arquivo.</p>' : ""}
+          ${r.cita_usuario === false ? '<p class="dd-note">O documento não cita o seu nome (do Perfil). Confira se é mesmo um comprovante seu antes de cadastrar.</p>' : ""}
+          ${r.chars < 60 && !this.ocr ? '<p class="dd-note">O arquivo não tem texto selecionável e o OCR não encontrou uma imagem legível. A sugestão usa só o nome do arquivo.</p>' : ""}
         </div>
         <footer class="modal-footer da-foot">
           <select class="form-select da-other" data-other><option value="">Cadastrar em outra categoria…</option>${Object.entries(CATEGORY_SCHEMAS).map(([k, s]) => `<option value="${k}">${escapeHtml(s.group)}</option>`).join("")}</select>
           <span style="flex:1"></span>
           <button type="button" class="btn btn-secondary" data-x>Cancelar</button>
-          ${cur ? `<button type="button" class="btn btn-primary" data-create>Cadastrar em ${escapeHtml(label(cur.category))} →</button>` : ""}
+          ${cur ? `<button type="button" class="btn btn-primary" data-create>Cadastrar em ${escapeHtml(label(cur.category))}</button>` : ""}
         </footer>
       </div>`;
     const o = this.overlay;
@@ -289,7 +272,7 @@ export class DocAnalyzer {
         b.disabled = true;
         try {
           await api.updateRecord(m.category, m.id, {}, this.path);
-          showToast(`📎 Comprovante anexado a #${m.id} (${label(m.category)})`, "success", 4000);
+          showToast(`Comprovante anexado a #${m.id} (${label(m.category)})`, "success", 4000);
           this.close();
           this.onAttached && this.onAttached(m.category);
         } catch (e) {

@@ -6,7 +6,8 @@
 import { api } from "../api.js";
 import { easyClose } from "../theme.js";
 import { CATEGORY_SCHEMAS, escapeHtml, showToast } from "../utils.js";
-import { PALETTE } from "./charts.js";
+import { PALETTE } from "../paleta.js";
+import { icone } from "../icons.js";
 import { loadProfile, saveProfile, PROFILE_FIELDS } from "./profile.js";
 
 const CATEGORY_ORDER = [
@@ -43,33 +44,12 @@ const CATEGORY_FALLBACK = {
   vinculos: "Vínculos profissionais",
 };
 
-const CATEGORY_ICONS = {
-  dadosgerais: "👤",
-  formacao: "🎓",
-  atuacao: "💼",
-  projetos: "📋",
-  producoes: "📚",
-  patentes: "💡",
-  inovacao: "🚀",
-  educacao_popularizacao: "🌐",
-  eventos: "🗓️",
-  orientacoes: "🧑‍🏫",
-  bancas: "👥",
-  disciplinas: "📖",
-  encargos: "⚡",
-  vinculos: "💼",
-};
-
 function categoryLabel(cat) {
   return CATEGORY_SCHEMAS?.[cat]?.name || CATEGORY_FALLBACK[cat] || cat;
 }
 
 function categoryColor(cat) {
   return PALETTE?.[cat] || "#6366f1";
-}
-
-function categoryIcon(cat) {
-  return CATEGORY_ICONS[cat] || "📄";
 }
 
 function injectXmlImportStyles() {
@@ -100,7 +80,6 @@ function injectXmlImportStyles() {
       border: 1px solid var(--border-light, #334155);
       border-radius: var(--radius-lg, 12px);
       padding: 14px 18px;
-      box-shadow: var(--shadow-sm);
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -115,15 +94,14 @@ function injectXmlImportStyles() {
       width: 44px;
       height: 44px;
       border-radius: 50%;
-      background: linear-gradient(135deg, #0284c7, #6366f1);
+      background: var(--primary, #0284c7);
       color: #fff;
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 20px;
-      font-weight: 700;
+      font-weight: 600;
       flex-shrink: 0;
-      box-shadow: 0 4px 12px rgba(2, 132, 199, 0.3);
     }
     .xml-profile-info {
       flex: 1;
@@ -131,7 +109,7 @@ function injectXmlImportStyles() {
     }
     .xml-profile-name {
       font-size: calc(15px * var(--font-scale, 1));
-      font-weight: 700;
+      font-weight: 600;
       color: var(--text-primary);
       display: flex;
       align-items: center;
@@ -160,8 +138,8 @@ function injectXmlImportStyles() {
       gap: 9px;
       margin-top: 2px;
       padding: 6px 12px;
-      background: rgba(2, 132, 199, 0.08);
-      border: 1px solid rgba(2, 132, 199, 0.28);
+      background: var(--surface-bg);
+      border: 1px solid var(--border-light, #334155);
       border-radius: var(--radius-md, 8px);
       cursor: pointer;
       font-size: calc(12px * var(--font-scale, 1));
@@ -169,8 +147,8 @@ function injectXmlImportStyles() {
       transition: background 0.15s, border-color 0.15s;
     }
     .xml-profile-toggle:hover {
-      background: rgba(2, 132, 199, 0.14);
-      border-color: rgba(2, 132, 199, 0.45);
+      background: var(--surface-3, #334155);
+      border-color: var(--border, #475569);
     }
     .xml-profile-toggle input[type="checkbox"] {
       width: 16px;
@@ -249,7 +227,7 @@ function injectXmlImportStyles() {
     }
     .xml-toggle-btn:hover {
       color: var(--text-primary);
-      background: rgba(255, 255, 255, 0.08);
+      background: var(--surface-3, #334155);
     }
     .xml-cb {
       width: 17px;
@@ -265,7 +243,7 @@ function injectXmlImportStyles() {
       padding: 3px 10px;
       border-radius: 999px;
       font-size: calc(12px * var(--font-scale, 1));
-      font-weight: 700;
+      font-weight: 600;
       white-space: nowrap;
     }
     .xml-cat-title {
@@ -282,12 +260,12 @@ function injectXmlImportStyles() {
       gap: 8px;
     }
     .xml-badge-new {
-      background: rgba(16, 185, 129, 0.15);
+      background: var(--surface-bg);
       color: var(--success-text, #10b981);
-      border: 1px solid rgba(16, 185, 129, 0.3);
+      border: 1px solid var(--border-light, #334155);
       padding: 1px 7px;
       border-radius: 999px;
-      font-weight: 700;
+      font-weight: 600;
       font-size: calc(10.5px * var(--font-scale, 1));
     }
 
@@ -315,7 +293,7 @@ function injectXmlImportStyles() {
       transition: background 0.15s;
     }
     .xml-subcat-header:hover {
-      background: var(--surface-2, rgba(255, 255, 255, 0.04));
+      background: var(--surface-2, #1e293b);
     }
     .xml-subcat-title {
       font-size: calc(12.5px * var(--font-scale, 1));
@@ -335,7 +313,7 @@ function injectXmlImportStyles() {
       gap: 4px;
       padding: 4px 0 6px 0;
       margin-left: 20px;
-      border-left: 2px dashed rgba(148, 163, 184, 0.15);
+      border-left: 1px dashed var(--border-light, #334155);
       padding-left: 12px;
     }
     .xml-item-row {
@@ -353,7 +331,7 @@ function injectXmlImportStyles() {
       border-color: var(--border-light, #334155);
     }
     .xml-item-row.selected {
-      background: rgba(2, 132, 199, 0.06);
+      background: var(--surface-2, #1e293b);
     }
     .xml-item-row.duplicate {
       opacity: 0.85;
@@ -361,7 +339,7 @@ function injectXmlImportStyles() {
     .xml-item-year {
       font-family: var(--font-mono, monospace);
       font-size: calc(11px * var(--font-scale, 1));
-      font-weight: 700;
+      font-weight: 600;
       padding: 2px 6px;
       border-radius: 4px;
       background: var(--surface-3, #334155);
@@ -396,8 +374,8 @@ function injectXmlImportStyles() {
       gap: 3px;
       font-family: var(--font-mono, monospace);
       font-size: calc(10.5px * var(--font-scale, 1));
-      color: var(--primary, #0284c7);
-      background: rgba(2, 132, 199, 0.1);
+      color: var(--link);
+      background: var(--surface-2, #1e293b);
       padding: 1px 6px;
       border-radius: 4px;
       text-decoration: none;
@@ -409,7 +387,7 @@ function injectXmlImportStyles() {
       background: none;
       border: none;
       padding: 0;
-      color: var(--primary, #0284c7);
+      color: var(--link);
       cursor: pointer;
       font-size: calc(11px * var(--font-scale, 1));
       text-decoration: underline;
@@ -472,15 +450,15 @@ export class XmlImportModal {
     this.overlay.innerHTML = `
       <div class="modal-dialog" style="max-width:540px">
         <header class="modal-header">
-          <h2 class="modal-title">🧬 Importar registros do XML Lattes</h2>
+          <h2 class="modal-title">Importar registros do XML Lattes</h2>
           <button type="button" class="btn-close-modal" data-x="close">&times;</button>
         </header>
-        <div class="modal-body" style="padding:18px 22px">
-          ${error ? `<p style="color:var(--danger,#dc2626);margin:0 0 14px;background:rgba(220,38,38,0.1);padding:8px 12px;border-radius:6px">⚠️ Falha ao ler XML: ${escapeHtml(String(error))}</p>` : ""}
-          <p style="margin:0 0 14px;color:var(--text-secondary);font-size:13.5px">Escolha o XML do Currículo Lattes, ou o .zip baixado da Plataforma Lattes (com o XML dentro), para importar comprovantes e dados de identificação:</p>
-          <div style="display:flex;flex-direction:column;gap:10px">
-            <button type="button" class="btn btn-primary" data-x="browse" style="justify-content:center;padding:10px 16px">📂 Selecionar arquivo XML ou .zip do computador...</button>
-            <button type="button" class="btn btn-secondary" data-x="default" style="justify-content:center;padding:10px 16px">💾 Usar XML da pasta raiz (lattes_xml.xml ou ID 16 dígitos)</button>
+        <div class="modal-body" style="padding:16px 24px">
+          ${error ? `<p style="color:var(--danger,#dc2626);margin:0 0 16px;background:var(--surface-2);border:1px solid var(--danger,#dc2626);padding:8px 12px;border-radius:var(--radius-sm)">Falha ao ler XML: ${escapeHtml(String(error))}</p>` : ""}
+          <p style="margin:0 0 16px;color:var(--text-secondary);font-size:var(--t-m)">Escolha o XML ou o .zip exportado da Plataforma Lattes.</p>
+          <div style="display:flex;flex-direction:column;gap:12px">
+            <button type="button" class="btn btn-primary" data-x="browse" style="justify-content:center;padding:8px 16px">Escolher arquivo XML ou .zip</button>
+            <button type="button" class="btn btn-secondary" data-x="default" style="justify-content:center;padding:8px 16px" title="Procura lattes_xml.xml ou arquivo com ID de 16 dígitos na pasta de dados">Usar XML da pasta de dados</button>
           </div>
         </div>
         <footer class="modal-footer">
@@ -497,7 +475,7 @@ export class XmlImportModal {
       <div class="modal-dialog xml-dialog" style="justify-content:center;align-items:center">
         <div class="loading-state" style="display:flex;flex-direction:column;align-items:center;gap:12px">
           <div class="spinner"></div>
-          <span style="font-size:14px;font-weight:600;color:var(--text-primary)">Lendo XML do Lattes e extraindo dados de identificação...</span>
+          <span style="font-size:var(--t-m);font-weight:600;color:var(--text-primary)">Lendo XML do Lattes…</span>
         </div>
       </div>`;
     try {
@@ -567,7 +545,7 @@ export class XmlImportModal {
       seen.add(key);
       parts.push(escapeHtml(trimmed));
     }
-    return parts.length ? parts.join(" · ") : "";
+    return parts.length ? parts.join(", ") : "";
   }
 
   render() {
@@ -580,8 +558,8 @@ export class XmlImportModal {
       <div class="modal-dialog xml-dialog">
         <header class="modal-header">
           <div>
-            <h2 class="modal-title">🧬 Importar registros do XML Lattes</h2>
-            <span class="xml-sub">${total} registros encontrados (${presentCats.size} categorias) · <b class="ok">${novos} novos</b> · <span class="muted">${dup} já cadastrados</span></span>
+            <h2 class="modal-title">Importar registros do XML Lattes</h2>
+            <span class="xml-sub">${total} ${total === 1 ? "registro" : "registros"} (${novos} ${novos === 1 ? "novo" : "novos"}, ${dup} ${dup === 1 ? "já cadastrado" : "já cadastrados"})</span>
           </div>
           <button type="button" class="btn-close-modal" data-x="close">&times;</button>
         </header>
@@ -597,15 +575,15 @@ export class XmlImportModal {
                 .join("")}
             </div>
 
-            <input type="search" class="form-input" data-x="search" placeholder="🔍 Filtrar registros por título, tipo, periódico, aluno, ano..." value="${escapeHtml(this.search)}" />
+            <input type="search" class="form-input" data-x="search" placeholder="Filtrar por título, tipo, revista, aluno ou ano" value="${escapeHtml(this.search)}" />
 
             <div class="xml-toolbar-actions">
-              <button type="button" class="btn btn-secondary btn-sm" data-x="sel-all" title="Selecionar todos os registros">✓ Marcar todos</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-x="sel-none" title="Desmarcar todos os registros">✕ Desmarcar todos</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-x="sel-new" title="Selecionar apenas registros não cadastrados">✨ Apenas novos</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-x="expand-all" title="Expandir todas as pastas">▼ Expandir tudo</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-x="collapse-all" title="Recolher todas as pastas">▶ Recolher tudo</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-x="browse-other" title="Trocar arquivo XML">📂 Outro arquivo</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-x="sel-all" title="Selecionar todos os registros">Marcar todos</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-x="sel-none" title="Desmarcar todos os registros">Desmarcar todos</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-x="sel-new" title="Selecionar apenas registros não cadastrados">Apenas novos</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-x="expand-all" title="Expandir todas as categorias">Expandir tudo</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-x="collapse-all" title="Recolher todas as categorias">Recolher tudo</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-x="browse-other" title="Trocar arquivo XML">Outro arquivo</button>
             </div>
           </div>
 
@@ -614,7 +592,7 @@ export class XmlImportModal {
         </div>
 
         <footer class="modal-footer">
-          <span class="muted" id="xmlSelCount" style="margin-right:auto;font-size:13px;font-weight:600"></span>
+          <span class="muted" id="xmlSelCount" style="margin-right:auto;font-size:var(--t-m);font-weight:600"></span>
           <button type="button" class="btn btn-secondary" data-x="close">Cancelar</button>
           <button type="button" class="btn btn-primary" data-x="import"></button>
         </footer>
@@ -667,7 +645,7 @@ export class XmlImportModal {
         </div>
         <label class="xml-profile-toggle">
           <input type="checkbox" id="xmlChkProfile" ${this.applyProfile ? "checked" : ""} />
-          <span><b>Preencher e atualizar dados de identificação e perfil</b> — Atualiza automaticamente Nome, CPF, ORCID, Lattes ID, Vínculo institucional e Resumo</span>
+          <span>Atualizar perfil com nome, identificadores, vínculo e resumo do XML</span>
         </label>
       </div>`;
   }
@@ -862,7 +840,7 @@ export class XmlImportModal {
 
     const visibleItems = this.items.filter((i) => this.matchesBase(i));
     if (!visibleItems.length) {
-      container.innerHTML = `<div class="xml-empty-hint">Nenhum registro encontrado para os filtros e busca informados.</div>`;
+      container.innerHTML = `<div class="xml-empty-hint">Nenhum registro corresponde ao filtro. Limpe a busca ou troque o filtro acima.</div>`;
       return;
     }
 
@@ -884,7 +862,6 @@ export class XmlImportModal {
       const subcats = grouped[catKey];
       const catColor = categoryColor(catKey);
       const catName = categoryLabel(catKey);
-      const catIco = categoryIcon(catKey);
       const isCatOpen = this.expandedCategories.has(catKey);
 
       let catTotal = 0;
@@ -935,12 +912,12 @@ export class XmlImportModal {
                             const doiClean = r.doi.trim();
                             const doiUrl = /^https?:\/\//i.test(doiClean) ? doiClean : `https://doi.org/${doiClean}`;
                             metaLinks.push(
-                              `<button type="button" class="xml-tag-doi" data-url="${escapeHtml(doiUrl)}" title="Abrir DOI no navegador">🔗 DOI ${escapeHtml(doiClean)}</button>`
+                              `<button type="button" class="xml-tag-doi" data-url="${escapeHtml(doiUrl)}" title="Abrir DOI no navegador">DOI ${escapeHtml(doiClean)}</button>`
                             );
                           }
                           if (r.url) {
                             metaLinks.push(
-                              `<button type="button" class="xml-link-btn" data-url="${escapeHtml(r.url)}" title="${escapeHtml(r.url)}">🌐 Link externo</button>`
+                              `<button type="button" class="xml-link-btn" data-url="${escapeHtml(r.url)}" title="${escapeHtml(r.url)}">Link externo</button>`
                             );
                           }
                           if (r.horas != null && Number(r.horas) > 0) {
@@ -952,7 +929,7 @@ export class XmlImportModal {
                           return `
                             <div class="xml-item-row ${isChecked ? "selected" : ""} ${r.duplicate ? "duplicate" : ""}">
                               <input type="checkbox" class="xml-cb" data-item-cb="${r._i}" ${isChecked ? "checked" : ""} />
-                              <div class="xml-item-year">${r.ano != null ? escapeHtml(String(r.ano)) : "—"}</div>
+                              <div class="xml-item-year">${r.ano != null ? escapeHtml(String(r.ano)) : ""}</div>
                               <div class="xml-item-content">
                                 <div class="xml-item-title">${escapeHtml(r.titulo || r.descricao || "Sem título")}</div>
                                 ${
@@ -965,7 +942,7 @@ export class XmlImportModal {
                                 }
                               </div>
                               <div class="xml-item-status">
-                                ${r.duplicate ? '<span class="pill pill-muted">✓ Cadastrado</span>' : '<span class="pill pill-ok">✨ Novo</span>'}
+                                ${r.duplicate ? '<span class="pill pill-muted">Cadastrado</span>' : '<span class="pill pill-ok">Novo</span>'}
                               </div>
                             </div>`;
                         })
@@ -976,10 +953,10 @@ export class XmlImportModal {
                 return `
                   <div class="xml-subcat-node">
                     <div class="xml-subcat-header" data-toggle-subcat="${escapeHtml(subcatId)}">
-                      <button type="button" class="xml-toggle-btn">${isSubcatOpen ? "▼" : "▶"}</button>
+                      <button type="button" class="xml-toggle-btn">${icone(isSubcatOpen ? "down" : "right", 16)}</button>
                       <input type="checkbox" class="xml-cb" data-subcat-cb="${escapeHtml(subcatId)}" ${isSubChecked ? "checked" : ""} ${isSubIndet ? "data-indet='1'" : ""} />
                       <span class="xml-subcat-title">${escapeHtml(tipoKey)}</span>
-                      <span class="xml-subcat-counts">${subSel} de ${items.length} selecionados ${subNew > 0 ? `· <span class="ok">+${subNew} novos</span>` : ""}</span>
+                      <span class="xml-subcat-counts">${subSel} de ${items.length}${subNew > 0 ? `, <span class="ok">${subNew} ${subNew === 1 ? "novo" : "novos"}</span>` : ""}</span>
                     </div>
                     ${itemsHtml}
                   </div>`;
@@ -991,16 +968,15 @@ export class XmlImportModal {
       return `
         <div class="xml-cat-node">
           <div class="xml-cat-header" data-toggle-cat="${escapeHtml(catKey)}">
-            <button type="button" class="xml-toggle-btn">${isCatOpen ? "▼" : "▶"}</button>
+            <button type="button" class="xml-toggle-btn">${icone(isCatOpen ? "down" : "right", 16)}</button>
             <input type="checkbox" class="xml-cb" data-cat-cb="${escapeHtml(catKey)}" ${isCatChecked ? "checked" : ""} ${isCatIndet ? "data-indet='1'" : ""} />
-            <span class="xml-cat-badge" style="background:${catColor}1c;color:${catColor};border:1px solid ${catColor}4d">
-              <span>${catIco}</span>
+            <span class="xml-cat-badge" style="background:var(--surface-bg);color:var(--text-primary);border:1px solid var(--border-light)">
               <span>${escapeHtml(catName)}</span>
             </span>
             <span class="xml-cat-title"></span>
             <div class="xml-cat-counts">
-              <span><b>${catSel}</b> de <b>${catTotal}</b> selecionados</span>
-              ${catNew > 0 ? `<span class="xml-badge-new">+${catNew} novos</span>` : ""}
+              <span><b>${catSel}</b> de <b>${catTotal}</b></span>
+              ${catNew > 0 ? `<span class="xml-badge-new">${catNew} ${catNew === 1 ? "novo" : "novos"}</span>` : ""}
             </div>
           </div>
           ${subcatsHtml}
@@ -1020,7 +996,7 @@ export class XmlImportModal {
     const totalCount = this.items.length;
     const selEl = this.overlay.querySelector("#xmlSelCount");
     if (selEl) {
-      selEl.innerHTML = `<b>${selCount}</b> de <b>${totalCount}</b> registro(s) selecionado(s) para importação`;
+      selEl.innerHTML = `<b>${selCount}</b> de <b>${totalCount}</b> ${selCount === 1 ? "selecionado" : "selecionados"}`;
     }
     const importBtn = this.overlay.querySelector('[data-x="import"]');
     if (importBtn) {
@@ -1030,9 +1006,9 @@ export class XmlImportModal {
         text.push(`Importar ${selCount} ${selCount === 1 ? "registro" : "registros"}`);
       }
       if (this.applyProfile && this.profile && this.profile.nome) {
-        text.push(selCount > 0 ? "+ Atualizar perfil" : "Atualizar identificação do perfil");
+        text.push(selCount > 0 ? "e atualizar perfil" : "Atualizar perfil");
       }
-      importBtn.textContent = text.join(" ") || "Selecione registros para importar";
+      importBtn.textContent = text.join(" ") || "Importar";
     }
   }
 
@@ -1091,7 +1067,7 @@ export class XmlImportModal {
         msgParts.push("dados de identificação e perfil atualizados");
       }
 
-      const finalMsg = msgParts.join(" e ") + " com sucesso!";
+      const finalMsg = msgParts.join(" e ") + ".";
       showToast(finalMsg, "success", 6000);
 
       this.close();

@@ -1,6 +1,7 @@
 // Utilities, Category Schemas, Badges and Toast System
 
 import { maskSensitiveHtml } from "./privacy.js";
+import { icone } from "./icons.js";
 
 /**
  * Autores de uma produção como lista de nomes. A coluna guarda JSON ([{nome, citacao?,
@@ -23,6 +24,8 @@ export function autoresLista(v) {
 /** Autores como texto para o formulário ("Nome; Nome"). */
 export const autoresTexto = (v) => autoresLista(v).join("; ");
 
+// Caminho ou nome de arquivo com pontos de quebra depois de barra invertida e de "_".
+export const caminhoHtml = (s) => escapeHtml(s).replace(/[\\_]/g, "$&<wbr>");
 export function escapeHtml(str) {
   if (str == null) return "";
   return String(str)
@@ -40,8 +43,7 @@ export function showToast(message, type = "info", duration = 3500) {
   const toast = document.createElement("div");
   toast.className = `toast toast-${type}`;
 
-  const icon = type === "success" ? "✓" : type === "error" ? "⚠️" : "ℹ️";
-  toast.innerHTML = `<span class="toast-icon">${icon}</span><span class="toast-text">${escapeHtml(message)}</span>`;
+  toast.innerHTML = `${icone(type === "success" ? "check" : type === "error" ? "alert" : "info")}<span class="toast-text">${escapeHtml(message)}</span>`;
 
   container.appendChild(toast);
 
@@ -52,6 +54,9 @@ export function showToast(message, type = "info", duration = 3500) {
     setTimeout(() => toast.remove(), 300);
   }, duration);
 }
+
+/** Estratos Qualis oferecidos quando o usuário não personalizou a lista. */
+export const DEFAULT_QUALIS = ["", "A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4", "B5", "C", "SQ"];
 
 /** Paleta curada de cores distintas para tipos de registro (legenda + pills + tabela). */
 export const TIPO_PALETTE = [
@@ -149,20 +154,13 @@ export function tipoColor(tipo) {
   return TIPO_PALETTE[(h >>> 0) % TIPO_PALETTE.length];
 }
 
-export function renderTipoBadge(tipo, fallback = "—") {
-  const raw = String(tipo ?? "").trim();
-  const label = raw || fallback;
-  if (!raw && fallback === "—") {
-    return `<span class="badge badge-tipo badge-tipo-empty">—</span>`;
-  }
-  const color = tipoColor(label);
-  return `<span class="badge badge-tipo" style="--tc:${color}"><span class="badge-tipo-dot" aria-hidden="true"></span><span>${escapeHtml(label)}</span></span>`;
+export function renderTipoBadge(tipo, fallback = "") {
+  const label = String(tipo ?? "").trim() || fallback;
+  return label && label !== "—" ? `<span class="tipo">${escapeHtml(label)}</span>` : "";
 }
 
 export function renderQualisBadge(qualis) {
-  if (!qualis) {
-    return `<span class="badge badge-qualis badge-qualis-none">—</span>`;
-  }
+  if (!qualis) return "";
   const clean = String(qualis).trim().toUpperCase();
   const valid = ["A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4", "B5", "C", "SQ"];
   const clsKey = valid.includes(clean) ? clean.toLowerCase() : "sq";
@@ -170,10 +168,7 @@ export function renderQualisBadge(qualis) {
 }
 
 export function renderCitationsBadge(citations) {
-  if (citations == null) {
-    return `<span class="badge badge-qualis badge-qualis-none" title="Sem dados de citação">—</span>`;
-  }
-  return `<span class="badge badge-citations" title="${citations} citação(ões) no Google Scholar">💬 ${citations}</span>`;
+  return citations == null ? "" : `<span title="Citações no Google Scholar">${citations}</span>`;
 }
 
 /** Data da última atualização; registros importados do XML ganham a etiqueta "XML". */
@@ -181,8 +176,8 @@ export function renderLog(log) {
   const s = String(log || "");
   const m = s.match(/(\d{4})-(\d{2})-(\d{2})/);
   const date = m ? `${m[3]}/${m[2]}/${m[1]}` : escapeHtml(s.substring(0, 10)) || "—";
-  const xml = /^XML Lattes/i.test(s) ? ' <span class="log-tag" title="Importado do XML do Lattes">XML</span>' : "";
-  return `<span class="log-cell">${date}${xml}</span>`;
+  const origem = /^XML Lattes/i.test(s) ? ' title="Importado do XML do Lattes"' : "";
+  return `<span class="log-cell"${origem}>${date}</span>`;
 }
 
 /**
@@ -202,27 +197,27 @@ export function linkComprovante(r) {
 /** O registro tem arquivo anexado? */
 export const temArquivo = (r) => Boolean((r?.path && String(r.path).trim()) || (Array.isArray(r?.attachments) && r.attachments.length));
 
+/** Itens declarados pela própria pessoa, sem documento a anexar (espelha src/pendencias.rs). */
+export function pedeComprovante(categoria, r) {
+  const tipo = String(r?.tipo || "").trim().toLowerCase();
+  if (categoria === "dadosgerais") return !/^(identificação|endereço|idiomas|texto inicial|outras informações)/.test(tipo);
+  if (categoria === "atuacao") return tipo !== "linhas de pesquisa" && tipo !== "áreas de atuação";
+  return true;
+}
+
 /** O registro tem comprovante: arquivo anexado ou link (URL, DOI). */
 export const temComprovante = (r) => temArquivo(r) || Boolean(linkComprovante(r));
 
-export function renderFileBadge(record) {
-  if (!record.path || !record.path.trim()) {
-    const link = linkComprovante(record);
-    if (link) {
-      return `<a class="badge-file-present badge-file-url" href="${escapeHtml(link)}" title="Comprovante por link: ${escapeHtml(link)} (abre no navegador)">🔗 <span>Link</span></a>`;
-    }
-    return `<button type="button" class="badge-file-missing badge-file-link" data-action="link-proof" data-id="${record.id}" title="Sem comprovante — clique para vincular a um existente">+ Vincular</button>`;
+export function renderFileBadge(record, categoria = null) {
+  if (record.path?.trim()) {
+    const n = record.attachments?.length || 1;
+    const ext = record.path.split(".").pop()?.toUpperCase() || "DOC";
+    return `<button type="button" class="comp comp-arquivo" data-action="preview" data-id="${record.id}" title="Ver ${escapeHtml(record.file || record.path)}">${escapeHtml(ext)}${n > 1 ? ` <span title="${n} arquivos">+${n - 1}</span>` : ""}</button>`;
   }
-  const count = record.attachments?.length || 1;
-  const ext = record.path.split(".").pop()?.toUpperCase() || "DOC";
-  if (count > 1) {
-    return `<button type="button" class="badge-file-present badge-file-multi" data-action="preview" data-id="${record.id}" title="Visualizar comprovantes anexados (${count} arquivos)">
-      📎 <span>${escapeHtml(ext)}</span><span class="badge-att-counter" style="margin-left:4px; font-size:10px; font-weight:700; background:rgba(255,255,255,0.22); border-radius:8px; padding:0 4px;">+${count - 1}</span>
-    </button>`;
-  }
-  return `<button type="button" class="badge-file-present" data-action="preview" data-id="${record.id}" title="Visualizar comprovante (${escapeHtml(record.file || record.path)})">
-    📎 <span>${escapeHtml(ext)}</span>
-  </button>`;
+  const link = linkComprovante(record);
+  if (link) return `<a class="comp comp-link" href="${escapeHtml(link)}" title="Abrir ${escapeHtml(link)}">Link</a>`;
+  if (categoria && !pedeComprovante(categoria, record)) return "";
+  return `<button type="button" class="comp comp-falta" data-action="attach" data-id="${record.id}">Anexar</button>`;
 }
 
 /** Subcategorias padrão do menu "Dados gerais" do Lattes (garantidas no seed automático). */
@@ -534,10 +529,10 @@ const SEMESTRE_FIM_FIELD = {
 
 export const CATEGORY_SCHEMAS = {
   dadosgerais: {
-    name: "Dados Gerais",
+    name: "Dados gerais",
     subtitle: "Ficha cadastral, identificação, endereço, licenças, idiomas, prêmios e títulos e informações relevantes",
     group: "Dados gerais",
-    icon: "👤",
+    icon: "user",
     folder: "1_dados_gerais",
     columns: [
       { key: "id", label: "#", width: "1%", render: (r) => r.id },
@@ -545,7 +540,7 @@ export const CATEGORY_SCHEMAS = {
       { key: "tipo", label: "Tipo", width: "1%", render: (r) => renderTipoBadge(r.tipo, "Geral") },
       { key: "descricao", label: "Descrição", render: (r) => renderDescricaoDadosGerais(r) },
       { key: "file", label: "Comprovante", width: "1%", render: (r) => renderFileBadge(r) },
-      { key: "log", label: "Data", width: "1%", render: (r) => renderLog(r.log) },
+      { key: "log", label: "Atualizado", width: "1%", render: (r) => renderLog(r.log) },
     ],
     fields: [
       { name: "ano", label: "Ano de Referência", type: "number", required: false, placeholder: "Ex: 2025 (opcional)", width: "half" },
@@ -555,19 +550,19 @@ export const CATEGORY_SCHEMAS = {
   },
 
   formacao: {
-    name: "Formação Acadêmica",
+    name: "Formação acadêmica",
     subtitle: "Graduação, especialização, mestrado, doutorado e pós-doutorado",
     group: "Formação",
-    icon: "🎓",
+    icon: "cap",
     folder: "2_formacao",
     columns: [
       { key: "id", label: "#", width: "1%", render: (r) => r.id },
       { key: "ano", label: "Período", width: "1%", render: (r) => renderPeriodoFormacao(r) },
-      { key: "tipo", label: "Subcategoria", width: "1%", render: (r) => `${renderTipoBadge(r.tipo)}${r.nivel && r.nivel !== r.tipo && !GRAUS.has(fold(r.tipo)) ? `<div class="tipo-nivel">${escapeHtml(r.nivel)}</div>` : ""}` },
+      { key: "tipo", label: "Tipo", width: "1%", render: (r) => `${renderTipoBadge(r.tipo)}${r.nivel && r.nivel !== r.tipo && !GRAUS.has(fold(r.tipo)) ? `<div class="tipo-nivel">${escapeHtml(r.nivel)}</div>` : ""}` },
       { key: "descricao", label: "Descrição", render: (r) => escapeHtml(r.descricao || "—") },
       { key: "horas", label: "Horas", width: "1%", render: (r) => r.horas != null ? `<span class="badge badge-hours">${r.horas}h</span>` : "—" },
       { key: "file", label: "Comprovante", width: "1%", render: (r) => renderFileBadge(r) },
-      { key: "log", label: "Data", width: "1%", render: (r) => renderLog(r.log) },
+      { key: "log", label: "Atualizado", width: "1%", render: (r) => renderLog(r.log) },
     ],
     fields: [
       { name: "tipo", label: "Subcategoria", type: "tipo_select", required: true, width: "half" },
@@ -580,18 +575,17 @@ export const CATEGORY_SCHEMAS = {
   },
 
   atuacao: {
-    name: "Atuação Profissional",
+    name: "Atuação profissional",
     subtitle: "Vínculos institucionais, linhas de pesquisa, corpo editorial, comitês, ensino e encargos",
     group: "Atuação",
-    icon: "💼",
+    icon: "briefcase",
     folder: "3_atuacao",
     columns: [
       { key: "id", label: "#", width: "1%", render: (r) => r.id },
       { key: "ano", label: "Período", width: "1%", render: (r) => renderPeriodo(r) },
-      { key: "tipo", label: "Subcategoria", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
-      { key: "instituicao", label: "Instituição / Revista / Empresa", render: (r) => `<strong>${escapeHtml(r.instituicao || r.titulo || "—")}</strong>` },
-      { key: "enquadramento", label: "Vínculo / Cargo", width: "16%", render: (r) => escapeHtml([r.vinculo, r.enquadramento].filter(Boolean).join(" · ") || "—") },
-      { key: "descricao", label: "Descrição", width: "18%", render: (r) => r.descricao ? `<span title="${escapeHtml(r.descricao)}">${escapeHtml(r.descricao)}</span>` : "—" },
+      { key: "tipo", label: "Tipo", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
+      { key: "instituicao", label: "Instituição", render: (r) => `<strong>${escapeHtml(r.instituicao || r.titulo || "—")}</strong>${r.descricao ? `<span class="sub-linha">${escapeHtml(r.descricao)}</span>` : ""}` },
+      { key: "enquadramento", label: "Vínculo", width: "16%", render: (r) => escapeHtml([r.vinculo, r.enquadramento].filter(Boolean).join(", ")) },
       { key: "horas", label: "Horas", width: "1%", render: (r) => {
         const h = horasAtuacao(r);
         if (!h) return "—";
@@ -599,7 +593,7 @@ export const CATEGORY_SCHEMAS = {
         return `<span class="badge badge-hours" title="${escapeHtml(conta)}">${h.total}h${h.semestres > 1 ? ` <small>(${h.semestres} sem.)</small>` : ""}</span>`;
       } },
       { key: "file", label: "Comprovante", width: "1%", render: (r) => renderFileBadge(r) },
-      { key: "log", label: "Data", width: "1%", render: (r) => renderLog(r.log) },
+      { key: "log", label: "Atualizado", width: "1%", render: (r) => renderLog(r.log) },
     ],
     fields: [
       { name: "tipo", label: "Subcategoria / Tipo de Atuação", type: "tipo_select", required: true, width: "half" },
@@ -641,19 +635,19 @@ export const CATEGORY_SCHEMAS = {
 
   encargos: {
     legacy: true,
-    name: "Encargos e Funções",
+    name: "Encargos e funções",
     subtitle: "Cargos de gestão, representações de colegiado e comissões institucionais",
     group: "Encargos",
-    icon: "🏛️",
+    icon: "building",
     folder: "3_atuacao",
     columns: [
       { key: "id", label: "#", width: "1%", render: (r) => r.id },
       { key: "ano", label: "Ano", width: "1%", render: (r) => r.ano || "—" },
-      { key: "tipo", label: "Tipo de Encargo", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
-      { key: "descricao", label: "Portaria / Função Exercida", render: (r) => escapeHtml(r.descricao || "—") },
+      { key: "tipo", label: "Tipo", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
+      { key: "descricao", label: "Função", render: (r) => escapeHtml(r.descricao || "—") },
       { key: "horas", label: "Horas", width: "1%", render: (r) => r.horas != null ? `<span class="badge badge-hours">${r.horas}h/sem</span>` : "—" },
       { key: "file", label: "Comprovante", width: "1%", render: (r) => renderFileBadge(r) },
-      { key: "log", label: "Data", width: "1%", render: (r) => renderLog(r.log) },
+      { key: "log", label: "Atualizado", width: "1%", render: (r) => renderLog(r.log) },
     ],
     fields: [
       { name: "ano", label: "Ano de Vigência", type: "number", required: true, placeholder: "2024", width: "half" },
@@ -665,10 +659,10 @@ export const CATEGORY_SCHEMAS = {
 
   disciplinas: {
     legacy: true,
-    name: "Disciplinas Ministradas",
+    name: "Disciplinas ministradas",
     subtitle: "Cursos de graduação e pós-graduação, turmas e cargas horárias",
     group: "Disciplinas",
-    icon: "📚",
+    icon: "book",
     folder: "3_atuacao",
     columns: [
       { key: "id", label: "#", width: "1%", render: (r) => r.id },
@@ -679,7 +673,7 @@ export const CATEGORY_SCHEMAS = {
       { key: "horas", label: "Horas", width: "1%", render: (r) => r.horas != null ? `<span class="badge badge-hours">${r.horas}h</span>` : "—" },
       { key: "alunos", label: "Alunos", width: "1%", render: (r) => r.alunos != null ? `${r.alunos}` : "—" },
       { key: "file", label: "Comprovante", width: "1%", render: (r) => renderFileBadge(r) },
-      { key: "log", label: "Data", width: "1%", render: (r) => renderLog(r.log) },
+      { key: "log", label: "Atualizado", width: "1%", render: (r) => renderLog(r.log) },
     ],
     fields: [
       { name: "ano", label: "Ano / Semestre", type: "number", required: true, placeholder: "2024", width: "half" },
@@ -692,18 +686,18 @@ export const CATEGORY_SCHEMAS = {
   },
 
   projetos: {
-    name: "Projetos de Pesquisa e Extensão",
+    name: "Projetos de pesquisa e extensão",
     subtitle: "Projetos cadastrados, fomentos e termos de cooperação técnico-científica",
     group: "Projetos",
-    icon: "🔬",
+    icon: "flask",
     folder: "4_projetos",
     columns: [
       { key: "id", label: "#", width: "1%", render: (r) => r.id },
       { key: "ano", label: "Período", width: "1%", render: (r) => renderPeriodo(r, { semSemestre: "" }) },
-      { key: "tipo", label: "Tipo de Projeto", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
-      { key: "descricao", label: "Título / Descrição do Projeto", render: (r) => escapeHtml(r.descricao || "—") },
+      { key: "tipo", label: "Tipo", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
+      { key: "descricao", label: "Projeto", render: (r) => escapeHtml(r.descricao || "—") },
       { key: "file", label: "Comprovante", width: "1%", render: (r) => renderFileBadge(r) },
-      { key: "log", label: "Data", width: "1%", render: (r) => renderLog(r.log) },
+      { key: "log", label: "Atualizado", width: "1%", render: (r) => renderLog(r.log) },
     ],
     fields: [
       { name: "ano", label: "Ano de Início", type: "number", required: true, placeholder: "2024", width: "half" },
@@ -716,21 +710,21 @@ export const CATEGORY_SCHEMAS = {
   },
 
   producoes: {
-    name: "Produções Intelectuais",
+    name: "Produções intelectuais",
     subtitle: "Artigos em periódicos, livros, capítulos e trabalhos em anais com estratos Qualis",
     group: "Produções",
-    icon: "📄",
+    icon: "doc",
     folder: "5_producoes",
     columns: [
       { key: "id", label: "#", width: "1%", render: (r) => r.id },
       { key: "ano", label: "Ano", width: "1%", render: (r) => r.ano || "—" },
-      { key: "tipo", label: "Tipo de Produção", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
-      { key: "titulo", label: "Título da Obra", render: (r) => `<strong>${escapeHtml(r.titulo || "—")}</strong>` },
-      { key: "journal", label: "Periódico / Editora / Evento", width: "14%", render: (r) => escapeHtml(r.journal || "—") },
+      { key: "tipo", label: "Tipo", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
+      { key: "titulo", label: "Título", render: (r) => `<strong>${escapeHtml(r.titulo || "—")}</strong>` },
+      { key: "journal", label: "Periódico ou evento", width: "14%", render: (r) => escapeHtml(r.journal || "—") },
       { key: "qualis", label: "Qualis", width: "1%", render: (r) => renderQualisBadge(r.qualis) },
       { key: "citations", label: "Citações", width: "1%", render: (r) => renderCitationsBadge(r.citations) },
       { key: "file", label: "Comprovante", width: "1%", render: (r) => renderFileBadge(r) },
-      { key: "log", label: "Data", width: "1%", render: (r) => renderLog(r.log) },
+      { key: "log", label: "Atualizado", width: "1%", render: (r) => renderLog(r.log) },
     ],
     fields: [
       { name: "ano", label: "Ano de Publicação", type: "number", required: true, placeholder: "2024", width: "half" },
@@ -753,18 +747,18 @@ export const CATEGORY_SCHEMAS = {
   },
 
   patentes: {
-    name: "Patentes e Registros",
+    name: "Patentes e registros",
     subtitle: "Propriedade intelectual, pedidos no INPI e registros computacionais",
     group: "Patentes",
-    icon: "💡",
+    icon: "bulb",
     folder: "6_patentes",
     columns: [
       { key: "id", label: "#", width: "1%", render: (r) => r.id },
       { key: "ano", label: "Ano", width: "1%", render: (r) => r.ano || "—" },
       { key: "tipo", label: "Tipo", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
-      { key: "descricao", label: "Título do Registro / Software", render: (r) => escapeHtml(r.descricao || "—") },
+      { key: "descricao", label: "Título", render: (r) => escapeHtml(r.descricao || "—") },
       { key: "file", label: "Comprovante", width: "1%", render: (r) => renderFileBadge(r) },
-      { key: "log", label: "Data", width: "1%", render: (r) => renderLog(r.log) },
+      { key: "log", label: "Atualizado", width: "1%", render: (r) => renderLog(r.log) },
     ],
     fields: [
       { name: "ano", label: "Ano do Registro", type: "number", required: true, placeholder: "2024", width: "half" },
@@ -777,16 +771,16 @@ export const CATEGORY_SCHEMAS = {
     name: "Inovação",
     subtitle: "Projetos de desenvolvimento tecnológico, produtos, processos inovadores, transferência de tecnologia e spin-offs",
     group: "Inovação",
-    icon: "🚀",
+    icon: "rocket",
     folder: "7_inovacao",
     columns: [
       { key: "id", label: "#", width: "1%", render: (r) => r.id },
       { key: "ano", label: "Ano", width: "1%", render: (r) => r.ano || "—" },
       { key: "tipo", label: "Tipo", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
-      { key: "titulo", label: "Título da Tecnologia / Projeto", render: (r) => `<strong>${escapeHtml(r.titulo || "—")}</strong>` },
-      { key: "instituicao", label: "Parceiro / Entidade", width: "16%", render: (r) => escapeHtml(r.instituicao || "—") },
+      { key: "titulo", label: "Título", render: (r) => `<strong>${escapeHtml(r.titulo || "—")}</strong>` },
+      { key: "instituicao", label: "Parceiro", width: "16%", render: (r) => escapeHtml(r.instituicao || "—") },
       { key: "file", label: "Comprovante", width: "1%", render: (r) => renderFileBadge(r) },
-      { key: "log", label: "Data", width: "1%", render: (r) => renderLog(r.log) },
+      { key: "log", label: "Atualizado", width: "1%", render: (r) => renderLog(r.log) },
     ],
     fields: [
       { name: "ano", label: "Ano de Concessão / Início", type: "number", required: true, placeholder: "2024", width: "half" },
@@ -798,19 +792,19 @@ export const CATEGORY_SCHEMAS = {
   },
 
   educacao_popularizacao: {
-    name: "Educação e Popularização de C&T",
+    name: "Educação e popularização de C&T",
     subtitle: "Divulgação científica, material didático e instrucional, mídias sociais, cursos de extensão e eventos",
     group: "Educação e Popularização de C&T",
-    icon: "📢",
+    icon: "megaphone",
     folder: "8_educacao",
     columns: [
       { key: "id", label: "#", width: "1%", render: (r) => r.id },
       { key: "ano", label: "Ano", width: "1%", render: (r) => r.ano || "—" },
-      { key: "tipo", label: "Subcategoria", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
-      { key: "titulo", label: "Título do Trabalho / Ação", render: (r) => `<strong>${escapeHtml(r.titulo || "—")}</strong>` },
-      { key: "instituicao", label: "Veículo / Canal / Evento", width: "16%", render: (r) => escapeHtml(r.instituicao || "—") },
+      { key: "tipo", label: "Tipo", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
+      { key: "titulo", label: "Título", render: (r) => `<strong>${escapeHtml(r.titulo || "—")}</strong>` },
+      { key: "instituicao", label: "Veículo", width: "16%", render: (r) => escapeHtml(r.instituicao || "—") },
       { key: "file", label: "Comprovante", width: "1%", render: (r) => renderFileBadge(r) },
-      { key: "log", label: "Data", width: "1%", render: (r) => renderLog(r.log) },
+      { key: "log", label: "Atualizado", width: "1%", render: (r) => renderLog(r.log) },
     ],
     fields: [
       { name: "ano", label: "Ano de Publicação / Realização", type: "number", required: true, placeholder: "2024", width: "half" },
@@ -822,18 +816,18 @@ export const CATEGORY_SCHEMAS = {
   },
 
   eventos: {
-    name: "Participação em Eventos",
+    name: "Participação em eventos",
     subtitle: "Congressos, simpósios, conferências científicas e mesas-redondas",
     group: "Eventos",
-    icon: "🎙️",
+    icon: "calendar",
     folder: "9_eventos",
     columns: [
       { key: "id", label: "#", width: "1%", render: (r) => r.id },
       { key: "ano", label: "Ano", width: "1%", render: (r) => r.ano || "—" },
-      { key: "tipo", label: "Tipo de Participação", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
-      { key: "descricao", label: "Nome do Evento / Cidade", render: (r) => escapeHtml(r.descricao || "—") },
+      { key: "tipo", label: "Participação", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
+      { key: "descricao", label: "Evento", render: (r) => escapeHtml(r.descricao || "—") },
       { key: "file", label: "Comprovante", width: "1%", render: (r) => renderFileBadge(r) },
-      { key: "log", label: "Data", width: "1%", render: (r) => renderLog(r.log) },
+      { key: "log", label: "Atualizado", width: "1%", render: (r) => renderLog(r.log) },
     ],
     fields: [
       { name: "ano", label: "Ano do Evento", type: "number", required: true, placeholder: "2024", width: "half" },
@@ -843,19 +837,19 @@ export const CATEGORY_SCHEMAS = {
   },
 
   orientacoes: {
-    name: "Orientações e Supervisões",
+    name: "Orientações e supervisões",
     subtitle: "Iniciação científica, TCC, dissertações de mestrado e teses de doutorado",
     group: "Orientações",
-    icon: "👥",
+    icon: "users",
     folder: "10_orientacoes",
     columns: [
       { key: "id", label: "#", width: "1%", render: (r) => r.id },
       { key: "ano", label: "Ano", width: "1%", render: (r) => r.ano || "—" },
       { key: "tipo", label: "Nível", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
       { key: "aluno", label: "Orientando(a)", width: "15%", render: (r) => `<strong>${escapeHtml(r.aluno || "—")}</strong>${r.situacao === "Em andamento" ? ` <span class="badge" title="Orientação em andamento">em andamento</span>` : ""}${r.papel === "Coorientação" ? ` <span class="badge" title="Coorientação">coorientação</span>` : ""}` },
-      { key: "titulo", label: "Título do Trabalho", render: (r) => escapeHtml(r.titulo || "—") },
+      { key: "titulo", label: "Título", render: (r) => escapeHtml(r.titulo || "—") },
       { key: "file", label: "Comprovante", width: "1%", render: (r) => renderFileBadge(r) },
-      { key: "log", label: "Data", width: "1%", render: (r) => renderLog(r.log) },
+      { key: "log", label: "Atualizado", width: "1%", render: (r) => renderLog(r.log) },
     ],
     fields: [
       { name: "ano", label: "Ano de Conclusão / Vigência", type: "number", required: true, placeholder: "2024", width: "half" },
@@ -868,19 +862,19 @@ export const CATEGORY_SCHEMAS = {
   },
 
   bancas: {
-    name: "Bancas Examinadoras",
+    name: "Bancas examinadoras",
     subtitle: "Participações em bancas de mestrado, doutorado, qualificação e concursos",
     group: "Bancas",
-    icon: "⚖️",
+    icon: "scale",
     folder: "11_bancas",
     columns: [
       { key: "id", label: "#", width: "1%", render: (r) => r.id },
       { key: "ano", label: "Ano", width: "1%", render: (r) => r.ano || "—" },
-      { key: "tipo", label: "Nível da Banca", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
+      { key: "tipo", label: "Nível", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
       { key: "aluno", label: "Candidato(a)", width: "15%", render: (r) => `<strong>${escapeHtml(r.aluno || "—")}</strong>` },
-      { key: "titulo", label: "Título da Defesa", render: (r) => escapeHtml(r.titulo || "—") },
+      { key: "titulo", label: "Título", render: (r) => escapeHtml(r.titulo || "—") },
       { key: "file", label: "Comprovante", width: "1%", render: (r) => renderFileBadge(r) },
-      { key: "log", label: "Data", width: "1%", render: (r) => renderLog(r.log) },
+      { key: "log", label: "Atualizado", width: "1%", render: (r) => renderLog(r.log) },
     ],
     fields: [
       { name: "ano", label: "Ano da Defesa", type: "number", required: true, placeholder: "2024", width: "half" },
@@ -906,18 +900,18 @@ export function registerCustomCategory(c, index = 0) {
     name: c.name,
     subtitle: c.subtitle || "Categoria personalizada",
     group: c.name,
-    icon: c.icon || "🗂️",
+    icon: c.icon || "folder",
     custom: true,
     color: CUSTOM_COLORS[index % CUSTOM_COLORS.length],
     folder: c.folder,
     columns: [
       { key: "id", label: "#", width: "1%", render: (r) => r.id },
       { key: "ano", label: "Ano", width: "1%", render: (r) => r.ano || "—" },
-      { key: "tipo", label: "Subcategoria", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
+      { key: "tipo", label: "Tipo", width: "1%", render: (r) => renderTipoBadge(r.tipo) },
       { key: "titulo", label: tl, render: (r) => `<strong>${escapeHtml(r.titulo || "—")}</strong>` },
       { key: "descricao", label: dl, width: "15%", render: (r) => escapeHtml(r.descricao || "—") },
       { key: "file", label: "Comprovante", width: "1%", render: (r) => renderFileBadge(r) },
-      { key: "log", label: "Data", width: "1%", render: (r) => renderLog(r.log) },
+      { key: "log", label: "Atualizado", width: "1%", render: (r) => renderLog(r.log) },
     ],
     fields: [
       { name: "ano", label: "Ano", type: "number", required: true, placeholder: String(new Date().getFullYear()), width: "half" },
@@ -940,7 +934,7 @@ for (const [k, s] of Object.entries(CATEGORY_SCHEMAS)) {
     name: s.name,
     group: s.group,
     subtitle: s.subtitle || "",
-    icon: s.icon || "🗂️",
+    icon: s.icon || "folder",
   };
 }
 

@@ -110,7 +110,7 @@ pub fn add_barema_documents(
     state: tauri::State<'_, AppState>,
     barema_id: String,
 ) -> Result<Vec<BaremaDocDto>, String> {
-    let picked = rfd::FileDialog::new()
+    let picked = crate::web::FileDialog::new()
         .set_title("Anexar documentos ao barema (portaria, resolução, planilha...)")
         .add_filter("PDF, Word e Excel", DOC_EXTS)
         .add_filter("PDF (*.pdf)", &["pdf"])

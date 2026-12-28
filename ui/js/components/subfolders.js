@@ -1,6 +1,6 @@
 // Subfolders Management Component
 
-import { escapeHtml, showToast, displayGroupLabel } from "../utils.js";
+import { escapeHtml, caminhoHtml, showToast, displayGroupLabel } from "../utils.js";
 import { api } from "../api.js";
 import { easyClose } from "../theme.js";
 
@@ -59,75 +59,30 @@ export class SubfoldersView {
 
     const groups = Array.from(new Set(this.mappings.map((m) => m.category_group))).sort();
 
-    let html = `
-      <div class="table-toolbar">
-        <div style="display:flex; align-items:center; gap:12px;">
-          <span style="font-size: calc(14px * var(--font-scale, 1)); font-weight:700; color:var(--text-primary);">Mapeamentos de Subpastas</span>
-          <span style="font-size: calc(12px * var(--font-scale, 1)); color:var(--text-secondary);">${filtered.length} de ${this.mappings.length} pastas</span>
-        </div>
-
-        <div style="display:flex; align-items:center; gap:10px;">
-          <select id="select-subfolder-group" class="select-filter">
-            <option value="">Todos os Grupos (${this.mappings.length})</option>
-            ${groups
-              .map(
-                (g) =>
-                  `<option value="${escapeHtml(g)}" ${
-                    this.selectedGroup.toLowerCase() === g.toLowerCase() ? "selected" : ""
-                  }>${escapeHtml(displayGroupLabel(g))}</option>`
-              )
-              .join("")}
-          </select>
-
-          <button type="button" id="btn-audit-subfolders" class="btn btn-secondary btn-sm" title="Varrer pasta raiz em busca de pastas em branco, sem vínculo e arquivos soltos">
-            🗂️ Auditar Pastas no Disco
-          </button>
-
-          <button type="button" id="btn-add-subfolder" class="btn btn-primary btn-sm">
-            + Nova Subpasta
-          </button>
-        </div>
+    this.container.innerHTML = `
+      <div class="sp-barra">
+        <span class="conta">${filtered.length} ${filtered.length === 1 ? "subpasta" : "subpastas"}</span>
+        <select id="select-subfolder-group" class="select-filter" aria-label="Categoria">
+          <option value="">Todas as categorias (${this.mappings.length})</option>
+          ${groups.map((g) => `<option value="${escapeHtml(g)}" ${this.selectedGroup.toLowerCase() === g.toLowerCase() ? "selected" : ""}>${escapeHtml(displayGroupLabel(g))}</option>`).join("")}
+        </select>
+        <button type="button" id="btn-audit-subfolders" class="btn btn-secondary" title="Procura pastas vazias, sem vínculo e arquivos soltos">Auditar pastas</button>
+        <button type="button" id="btn-add-subfolder" class="btn btn-primary">Nova subpasta</button>
       </div>
-
-      <div class="table-scroll-wrapper">
+      <div class="sp-tabela">
         <table class="data-table">
-          <thead>
-            <tr>
-              <th style="width: 50px;">#</th>
-              <th style="width: 160px;">Grupo / Categoria</th>
-              <th style="width: 220px;">Tipo / Descrição</th>
-              <th>Caminho Relativo da Pasta</th>
-              <th style="width: 140px; text-align: right;">Ações</th>
-            </tr>
-          </thead>
+          <thead><tr><th>Tipo</th><th>Categoria</th><th>Pasta</th><th></th></tr></thead>
           <tbody>
-            ${
-              filtered.length === 0
-                ? `<tr><td colspan="5" style="text-align:center; padding:30px; color:var(--text-muted);">Nenhuma subpasta encontrada para o grupo selecionado.</td></tr>`
-                : filtered
-                    .map(
-                      (m) => `
+            ${filtered.map((m) => `
               <tr data-id="${m.id}">
-                <td>${m.id}</td>
-                <td><span class="badge badge-tipo">${escapeHtml(displayGroupLabel(m.category_group))}</span></td>
-                <td><strong>${escapeHtml(m.description)}</strong></td>
-                <td><code style="font-family:var(--font-mono); font-size: calc(12px * var(--font-scale, 1)); background:var(--app-bg); padding:4px 8px; border-radius:4px; color:var(--text-primary); border:1px solid var(--border-light);">${escapeHtml(m.folder)}</code></td>
-                <td style="text-align: right;">
-                  <button type="button" class="action-btn action-btn-primary" data-action="open-folder" data-folder="${escapeHtml(
-                    m.folder
-                  )}">
-                    📂 Abrir Pasta
-                  </button>
-                </td>
-              </tr>`
-                    )
-                    .join("")
-            }
+                <td><b>${escapeHtml(m.description)}</b></td>
+                <td>${escapeHtml(displayGroupLabel(m.category_group))}</td>
+                <td><code>${caminhoHtml(m.folder)}</code></td>
+                <td><button type="button" class="btn btn-secondary btn-sm" data-action="open-folder" data-folder="${escapeHtml(m.folder)}">Abrir pasta</button></td>
+              </tr>`).join("") || `<tr><td colspan="4">Nenhuma subpasta nesta categoria. Use Nova subpasta para criar uma.</td></tr>`}
           </tbody>
         </table>
       </div>`;
-
-    this.container.innerHTML = html;
 
     // Attach listeners
     const groupSelect = document.getElementById("select-subfolder-group");
@@ -187,7 +142,7 @@ export class SubfoldersView {
       } else {
         this.mappings.push(created);
       }
-      showToast("Mapeamento de subpasta criado com sucesso!", "success");
+      showToast("Subpasta adicionada.", "success");
       this.closeModal();
       this.render();
 

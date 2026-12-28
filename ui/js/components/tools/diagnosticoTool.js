@@ -7,7 +7,7 @@ import { CATEGORY_SCHEMAS, escapeHtml, showToast } from "../../utils.js";
 const TOOL_ID = "diagnostico";
 
 const fmt = (n) => Number(n || 0).toLocaleString("pt-BR");
-const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "—");
+const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "");
 const catName = (c) => CATEGORY_SCHEMAS[c]?.group || CATEGORY_SCHEMAS[c]?.name || c;
 const level = (a, b) => (!b ? "" : a / b >= 0.85 ? "good" : a / b >= 0.65 ? "warn" : "bad");
 
@@ -30,7 +30,7 @@ export function renderDiagnosticoTool(view) {
   let body;
 
   if (st.loading) {
-    body = `<div class="loading-state" style="display:flex; flex-direction:column; gap:12px; padding:40px 0;">
+    body = `<div class="loading-state" style="display:flex; flex-direction:column; gap:12px; padding:48px 0;">
       <div class="spinner"></div><div>Lendo os comprovantes e testando a classificação de cada um…</div>
       <small style="color:var(--text-muted)">Na primeira vez pode levar alguns minutos (o texto dos PDFs fica guardado para as próximas).</small></div>`;
   } else if (!d) {
@@ -38,14 +38,14 @@ export function renderDiagnosticoTool(view) {
       <div class="ql-step">
         <div>
           <b>Como funciona</b>
-          <p>Cada comprovante já vinculado é classificado por um modelo treinado com todos os <i>outros</i>, como se fosse um arquivo novo. Assim dá para ver quanto o app acerta com os seus documentos, onde ele mais erra e quais comprovantes confundem a classificação.</p>
+          <p>Cada comprovante vinculado é testado contra um modelo treinado com os demais, mostrando a taxa de acerto e os erros.</p>
         </div>
-        <div class="ql-actions"><button type="button" class="btn btn-primary btn-sm" id="dg-run">▶ Rodar diagnóstico</button></div>
+        <div class="ql-actions"><button type="button" class="btn btn-primary btn-sm" id="dg-run">Testar classificação</button></div>
       </div>
     </div>`;
   } else if (!d.avaliados) {
     body = `<div class="ql-wrap"><p class="pd-empty">Nenhum comprovante com texto para avaliar${d.sem_texto ? ` (${fmt(d.sem_texto)} digitalizados, sem texto)` : ""}. Vincule comprovantes aos registros e rode de novo.</p>
-      <div><button type="button" class="btn btn-secondary btn-sm" id="dg-run">🔄 Rodar de novo</button></div></div>`;
+      <div><button type="button" class="btn btn-secondary btn-sm" id="dg-run">Rodar de novo</button></div></div>`;
   } else {
     body = `<div class="ql-wrap">
       <div class="ql-tiles">
@@ -54,7 +54,7 @@ export function renderDiagnosticoTool(view) {
         <div class="pd-tile ${level(d.acerto_tipo, d.avaliados)}"><b>${pct(d.acerto_tipo, d.avaliados)}</b><span>categoria e tipo certos</span></div>
         <div class="pd-tile good"><b>${fmt(d.avaliados)}</b><span>comprovantes avaliados</span></div>
       </div>
-      <p class="ql-summary">${d.sem_texto ? `${fmt(d.sem_texto)} comprovante(s) digitalizados ficaram de fora (sem texto no PDF; no uso normal passam por OCR). ` : ""}O ajuste fino do tipo pelo papel no certificado não entra nesta conta.</p>
+      <p class="ql-summary">${d.sem_texto ? `${fmt(d.sem_texto)} ${d.sem_texto === 1 ? "comprovante digitalizado ficou" : "comprovantes digitalizados ficaram"} de fora (sem texto no PDF; no uso normal passam por OCR). ` : ""}O ajuste fino do tipo pelo papel no certificado não entra nesta conta.</p>
 
       <div class="tl-table"><table class="data-table">
         <thead><tr><th>Categoria</th><th>Comprovantes</th><th>Categoria certa</th><th>Tipo certo</th></tr></thead>
@@ -82,18 +82,18 @@ export function renderDiagnosticoTool(view) {
             <td class="mono pd-detail" title="${escapeHtml(e.path)}">${escapeHtml(e.path.split(/[\\/]/).pop())}</td>
             <td>${escapeHtml(catName(e.real))}<div class="pd-meta">${escapeHtml(e.real_tipo)}</div></td>
             <td>${escapeHtml(catName(e.previsto))}<div class="pd-meta">${escapeHtml(e.previsto_tipo)}</div></td>
-            <td><button type="button" class="btn btn-secondary btn-sm" data-open="${i}" title="Abrir o comprovante">📄 Abrir</button></td>
+            <td><button type="button" class="btn btn-secondary btn-sm" data-open="${i}" title="Abrir o comprovante">Abrir</button></td>
           </tr>`).join("")}</tbody>
         </table></div>
       </details>` : ""}
 
-      <div><button type="button" class="btn btn-secondary btn-sm" id="dg-run">🔄 Rodar de novo</button></div>
+      <div><button type="button" class="btn btn-secondary btn-sm" id="dg-run">Rodar de novo</button></div>
     </div>`;
   }
 
   view.shell(
-    "Diagnóstico da classificação",
-    "Quanto o app acerta a atividade dos seus comprovantes e onde ele mais erra.",
+    "Testar a classificação",
+    "",
     body
   );
   view.el.querySelector("#dg-run")?.addEventListener("click", () => run(view, st));

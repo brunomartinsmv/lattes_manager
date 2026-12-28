@@ -6,7 +6,7 @@
   1. Confere o repositório (branch master, sem merge pela metade, sem alterações não commitadas,
      sincronizado com o GitHub).
   2. Atualiza a versão em tauri.conf.json, Cargo.toml e Cargo.lock, e transforma a seção
-     "## Não publicado" do CHANGELOG.md em "## X.Y.Z".
+     "## [Não publicado]" do CHANGELOG.md em "## [X.Y.Z] - data".
   3. Roda cargo fmt --check e os testes (pule com -SkipTests).
   4. Commit "chore: versão X.Y.Z", tag vX.Y.Z, push do master e da tag. A tag dispara o
      workflow "Instaladores", que monta o rascunho da Release.
@@ -109,16 +109,19 @@ if ($novoCargo -ne $cargo) { WriteText "Cargo.toml" $novoCargo; $mudou = $true; 
 
 $cl = ReadText "CHANGELOG.md"
 # (?=\r?$): o arquivo pode ter quebras de linha do Windows (CRLF)
-if ($cl -match "(?m)^## $([regex]::Escape($v))[ \t]*(?=\r?$)") {
+if ($cl -match "(?m)^## \[$([regex]::Escape($v))\]") {
   Write-Host "   CHANGELOG.md já tem a seção $v"
-} elseif ($cl -match '(?m)^## Não publicado[ \t]*(?=\r?$)') {
-  $novoCl = ([regex]'(?m)^## Não publicado[ \t]*(?=\r?$)').Replace($cl, "## $v", 1)
+} elseif ($cl -match '(?m)^## \[Não publicado\][ \t]*(?=\r?$)') {
+  $hoje = Get-Date -Format "yyyy-MM-dd"
+  $novoCl = ([regex]'(?m)^## \[Não publicado\][ \t]*(?=\r?$)').Replace($cl, "## [Não publicado]`n`n## [$v] - $hoje", 1)
+  # links de comparação do fim do arquivo
+  $novoCl = ([regex]'(?m)^\[Não publicado\]: (\S+/compare/)(\S+?)\.\.\.HEAD').Replace($novoCl, "[Não publicado]: `${1}v$v...HEAD`n[$v]: `${1}`${2}...v$v", 1)
   if ($novoCl -eq $cl) { Fail "Não consegui renomear a seção 'Não publicado' do CHANGELOG.md." }
   WriteText "CHANGELOG.md" $novoCl
   $mudou = $true
   Write-Host "   CHANGELOG.md: 'Não publicado' -> '$v'"
 } else {
-  Write-Host "   AVISO: o CHANGELOG.md não tem a seção '## Não publicado' nem '## $v'." -ForegroundColor Yellow
+  Write-Host "   AVISO: o CHANGELOG.md não tem a seção '## [Não publicado]' nem '## [$v]'." -ForegroundColor Yellow
   $r = Read-Host "   Publicar mesmo assim, sem notas da versão? (s/N)"
   if (-not ("$r" -match '^[sS]')) { Fail "Cancelado. Escreva as novidades no CHANGELOG.md e rode de novo." }
 }

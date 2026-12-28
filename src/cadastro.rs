@@ -13,8 +13,9 @@ use serde::{Deserialize, Serialize};
 
 /// Projeto do Supabase. A chave "anon" é pública por definição: com ela só é possível chamar a
 /// função registrar_uso (ver supabase/schema.sql). Vazias = o envio fica desligado.
-const SUPABASE_URL: &str = "https://mrvicosycgkccoempdld.supabase.co";
-const SUPABASE_ANON_KEY: &str = "sb_publishable_v0DOn_p2jfBCEZ6O6Qs0Jg_YY4lOjVo";
+/// Versão local: ficam vazias, nenhum dado de cadastro sai deste computador.
+const SUPABASE_URL: &str = "";
+const SUPABASE_ANON_KEY: &str = "";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Cadastro {
@@ -35,7 +36,7 @@ pub struct Cadastro {
     pub categoria: String,
     #[serde(default)]
     pub categoria_outra: String,
-    /// Instituição: nome como aparece na lista (ui/data/instituicoes.json) ou digitado.
+    /// Instituição: nome como aparece na lista ou digitado.
     #[serde(default)]
     pub instituicao: String,
     #[serde(default)]

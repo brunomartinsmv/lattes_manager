@@ -44,12 +44,13 @@ export function abrirExtratorAutores({ records, onSaved }) {
     if (x?.lendo) estado = `<span class="muted"><span class="spinner sm"></span> lendo…</span>`;
     else if (x && !x.autores && x.aviso) estado = `<span class="bc-err">${escapeHtml(x.aviso)}</span>`;
     const f = x?.fonte && FONTE[x.fonte];
+    const nAut = x?.autores ? autoresLista(x.autores).length : 0;
     return `<tr data-id="${r.id}" class="${x?.marcado ? "on" : ""}">
       <td><input type="checkbox" data-ax-sel="${r.id}" ${x?.marcado ? "checked" : ""} ${x?.autores ? "" : "disabled"} aria-label="Gravar os autores deste registro"/></td>
-      <td class="ax-tit"><div>${escapeHtml(r.titulo || `Registro #${r.id}`)}</div><small class="muted">${escapeHtml([r.ano, r.tipo].filter(Boolean).join(" · "))}</small>
+      <td class="ax-tit"><div>${escapeHtml(r.titulo || `Registro #${r.id}`)}</div><small class="muted">${escapeHtml([r.ano, r.tipo].filter(Boolean).join(", "))}</small>
         ${atuais.length ? `<small class="ax-atual" title="${escapeHtml(atuais.join("; "))}">Atuais (${atuais.length}): ${escapeHtml(atuais.slice(0, 4).join("; "))}${atuais.length > 4 ? "…" : ""}</small>` : `<small class="ax-atual vazio">Sem autores cadastrados</small>`}</td>
       <td class="ax-res">${x?.autores ? `<textarea class="form-textarea" rows="2" data-ax-txt="${r.id}">${escapeHtml(x.autores)}</textarea>` : estado}
-        ${f ? `<small class="ax-fonte" title="${escapeHtml(f[1])}">${escapeHtml(f[0])} · ${autoresLista(x.autores).length} autor(es)</small>` : ""}</td>
+        ${f ? `<small class="ax-fonte" title="${escapeHtml(f[1])}">${escapeHtml(f[0])}, ${nAut} ${nAut === 1 ? "autor" : "autores"}</small>` : ""}</td>
     </tr>`;
   };
 
@@ -59,22 +60,22 @@ export function abrirExtratorAutores({ records, onSaved }) {
     const sel = marcados().length;
     root.innerHTML = `<div class="ax-bg" data-ax-fechar></div>
     <section class="ax" role="dialog" aria-label="Extrair autores">
-      <header class="ax-head"><b>👥 Extrair autores dos comprovantes</b><span class="muted">${n} produção(ões)</span>
+      <header class="ax-head"><b>Extrair autores dos comprovantes</b><span class="muted">${n} ${n === 1 ? "produção" : "produções"}</span>
         <button type="button" class="btn-close-modal" data-ax-fechar aria-label="Fechar">&times;</button></header>
       <div class="ax-tools">
-        <label class="rb-switch"><input type="checkbox" data-ax-online ${st.online ? "checked" : ""} ${st.rodando ? "disabled" : ""}/><i></i><span>Consultar a Crossref quando houver DOI (mais confiável)</span></label>
+        <label class="rb-switch"><input type="checkbox" data-ax-online ${st.online ? "checked" : ""} ${st.rodando ? "disabled" : ""}/><i></i><span>Consultar a Crossref quando houver DOI</span></label>
         <span class="rb-lb-spacer"></span>
         ${st.rodando
           ? `<span class="muted">${st.feito}/${n}</span><button type="button" class="btn btn-secondary btn-sm" data-ax-parar>Parar</button>`
-          : `<button type="button" class="btn btn-secondary btn-sm" data-ax-ler>${st.feito ? "↻ Ler de novo" : "Ler comprovantes"}</button>`}
+          : `<button type="button" class="btn btn-secondary btn-sm" data-ax-ler>${st.feito ? "Ler de novo" : "Ler comprovantes"}</button>`}
       </div>
       ${st.rodando ? `<div class="rb-bar ax-bar"><div class="rb-bar-fill" style="width:${Math.round((st.feito / Math.max(1, n)) * 100)}%"></div></div>` : ""}
       <div class="ax-body"><table class="data-table ax-table">
-        <thead><tr><th><input type="checkbox" data-ax-todos aria-label="Marcar todos" ${sel && sel === achados ? "checked" : ""}/></th><th>Produção</th><th>Autores encontrados <small class="muted">(edite se precisar; separe com ;)</small></th></tr></thead>
+        <thead><tr><th><input type="checkbox" data-ax-todos aria-label="Marcar todos" ${sel && sel === achados ? "checked" : ""}/></th><th>Produção</th><th title="Edite se precisar, separando os nomes com ponto e vírgula">Autores encontrados</th></tr></thead>
         <tbody>${records.map(linha).join("")}</tbody>
       </table></div>
       <footer class="ax-foot">
-        <small class="muted">${st.feito ? `${achados} de ${n} com autores encontrados. Já vêm marcados os que não tinham autores; os que já tinham ficam desmarcados.` : "Os autores são lidos do PDF anexado a cada produção (ou da Crossref, pelo DOI)."}</small>
+        <small class="muted">${st.feito ? `${achados} de ${n} com autores encontrados; registros vazios vêm marcados.` : "Lê os autores do PDF anexado ou da Crossref pelo DOI."}</small>
         <span class="rb-lb-spacer"></span>
         <button type="button" class="btn btn-secondary" data-ax-fechar>Cancelar</button>
         <button type="button" class="btn btn-primary" data-ax-gravar ${sel && !st.rodando ? "" : "disabled"}>Gravar autores (${sel})</button>
@@ -171,8 +172,8 @@ export function abrirExtratorAutores({ records, onSaved }) {
           erros.push(`#${r.id}: ${err}`);
         }
       }
-      if (erros.length) showToast(`${ok} gravado(s). Erros:\n${erros.join("\n")}`, "error", 8000);
-      else showToast(`Autores gravados em ${ok} produção(ões).`, "success");
+      if (erros.length) showToast(`${ok} ${ok === 1 ? "gravado" : "gravados"}. Erros:\n${erros.join("\n")}`, "error", 8000);
+      else showToast(`Autores gravados em ${ok} ${ok === 1 ? "produção" : "produções"}.`, "success");
       fechar();
       await onSaved?.();
     });

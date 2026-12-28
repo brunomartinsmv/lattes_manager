@@ -1,4 +1,4 @@
-// ✂️ Usar só algumas páginas de um PDF como comprovante (ex.: primeira e última do artigo).
+// Usar só algumas páginas de um PDF como comprovante (ex.: primeira e última do artigo).
 
 import { api } from "../api.js";
 import { escapeHtml } from "../utils.js";
@@ -13,7 +13,7 @@ export function lerPaginas(texto, total) {
     if (!m) throw new Error(`Não entendi “${parte}”. Use números separados por vírgula, como 1, 15 ou 1, 3-5.`);
     const de = Number(m[1]);
     const ate = Number(m[2] ?? m[1]);
-    if (de < 1 || ate < de || ate > total) throw new Error(`“${parte}” não vale: o PDF tem ${total} página(s).`);
+    if (de < 1 || ate < de || ate > total) throw new Error(`"${parte}" não vale: o PDF tem ${total === 1 ? "1 página" : `${total} páginas`}.`);
     for (let p = de; p <= ate; p++) out.add(p);
   }
   if (!out.size) throw new Error("Escolha ao menos uma página.");
@@ -45,7 +45,7 @@ export async function escolherPaginas(box, path, { onUsar, onCancelar, manterNom
   if (!box.isConnected) return fechar();
   const total = pdf.pages;
   if (total < 2) {
-    box.innerHTML = `<div class="pgx"><span class="pgx-info">Este PDF tem só uma página: já é o comprovante.</span></div>`;
+    box.innerHTML = `<div class="pgx"><span class="pgx-info">Este PDF tem só uma página.</span></div>`;
     pdf.close();
     return;
   }
@@ -59,11 +59,11 @@ export async function escolherPaginas(box, path, { onUsar, onCancelar, manterNom
       </div>
       <div class="pgx-minis"></div>
       <span class="pgx-erro" role="alert"></span>
-      <label class="pgx-nome" title="Desmarcado, o comprovante recebe um nome novo, conforme Configurações › Pasta de dados. Se o original estiver na mesma pasta, só o número inicial (001_) muda."><input type="checkbox" class="pgx-manter" ${manterNome ? "checked" : ""} /> Manter o nome do arquivo original</label>
+      <label class="pgx-nome" title="Desmarcado, segue a regra de Configurações, Pasta de dados."><input type="checkbox" class="pgx-manter" ${manterNome ? "checked" : ""} /> Manter o nome original</label>
       <div class="pgx-linha">
         <span class="pgx-info">O arquivo original não é alterado.</span>
         <button type="button" class="btn btn-secondary btn-sm" data-pgx="cancelar">Cancelar</button>
-        <button type="button" class="btn btn-primary btn-sm" data-pgx="usar"></button>
+        <button type="button" class="btn btn-secondary btn-sm" data-pgx="usar"></button>
       </div>
     </div>`;
   const inp = box.querySelector(".pgx-in");
@@ -92,16 +92,16 @@ export async function escolherPaginas(box, path, { onUsar, onCancelar, manterNom
       erro.textContent = e.message;
       minis.innerHTML = "";
       usar.disabled = true;
-      usar.textContent = "Usar estas páginas";
+      usar.textContent = "Usar páginas";
       return;
     }
     erro.textContent = "";
     usar.disabled = false;
-    usar.textContent = paginas.length === 1 ? "Usar esta página" : `Usar estas ${paginas.length} páginas`;
+    usar.textContent = paginas.length === 1 ? "Usar 1 página" : `Usar ${paginas.length} páginas`;
     const mostra = paginas.slice(0, MAX_MINIATURAS);
     minis.innerHTML =
       mostra.map((n) => `<figure><div data-mini="${n}"></div><figcaption>${n}</figcaption></figure>`).join("") +
-      (paginas.length > mostra.length ? `<span class="pgx-info">+ ${paginas.length - mostra.length}</span>` : "");
+      (paginas.length > mostra.length ? `<span class="pgx-info">mais ${paginas.length - mostra.length}</span>` : "");
     for (const n of mostra) {
       const src = await miniatura(n).catch(() => null);
       if (minha !== vez || !pdf) return;

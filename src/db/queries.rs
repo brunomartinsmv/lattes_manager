@@ -4,6 +4,16 @@ use rusqlite::{params, Connection, Result};
 use serde_json::Value;
 use std::collections::HashMap;
 
+/// Padrão do LIKE que acha o texto digitado ao pé da letra (`%` e `_` não são coringas).
+/// As consultas usam `ESCAPE '!'`.
+fn padrao_busca(s: &str) -> String {
+    let t = crate::db::fold(s.trim())
+        .replace('!', "!!")
+        .replace('%', "!%")
+        .replace('_', "!_");
+    format!("%{t}%")
+}
+
 /// Tabela de uma categoria (nativa ou personalizada), para as colunas comuns a todas.
 fn table_of(category: &str) -> Option<&'static str> {
     if crate::custom::is_custom(category) {
@@ -156,8 +166,8 @@ pub fn list_dadosgerais(
     }
     if let Some(s) = search {
         if !s.trim().is_empty() {
-            sql.push_str(" AND (fold(descricao) LIKE ? OR fold(identifier) LIKE ?)");
-            let pattern = format!("%{}%", crate::db::fold(s.trim()));
+            sql.push_str(" AND (fold(descricao) LIKE ? ESCAPE '!' OR fold(identifier) LIKE ? ESCAPE '!')");
+            let pattern = padrao_busca(s);
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern));
         }
@@ -190,9 +200,9 @@ pub fn list_formacao(
     if let Some(s) = search {
         if !s.trim().is_empty() {
             sql.push_str(
-                " AND (fold(descricao) LIKE ? OR fold(identifier) LIKE ? OR fold(nivel) LIKE ?)",
+                " AND (fold(descricao) LIKE ? ESCAPE '!' OR fold(identifier) LIKE ? ESCAPE '!' OR fold(nivel) LIKE ? ESCAPE '!')",
             );
-            let pattern = format!("%{}%", crate::db::fold(s.trim()));
+            let pattern = padrao_busca(s);
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern));
@@ -228,8 +238,8 @@ pub fn list_atuacao(
     }
     if let Some(s) = search {
         if !s.trim().is_empty() {
-            sql.push_str(" AND (fold(instituicao) LIKE ? OR fold(titulo) LIKE ? OR fold(enquadramento) LIKE ? OR fold(vinculo) LIKE ? OR fold(descricao) LIKE ? OR fold(identifier) LIKE ?)");
-            let pattern = format!("%{}%", crate::db::fold(s.trim()));
+            sql.push_str(" AND (fold(instituicao) LIKE ? ESCAPE '!' OR fold(titulo) LIKE ? ESCAPE '!' OR fold(enquadramento) LIKE ? ESCAPE '!' OR fold(vinculo) LIKE ? ESCAPE '!' OR fold(descricao) LIKE ? ESCAPE '!' OR fold(identifier) LIKE ? ESCAPE '!')");
+            let pattern = padrao_busca(s);
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern.clone()));
@@ -265,8 +275,8 @@ pub fn list_inovacao(
     }
     if let Some(s) = search {
         if !s.trim().is_empty() {
-            sql.push_str(" AND (fold(titulo) LIKE ? OR fold(instituicao) LIKE ? OR fold(descricao) LIKE ? OR fold(identifier) LIKE ?)");
-            let pattern = format!("%{}%", crate::db::fold(s.trim()));
+            sql.push_str(" AND (fold(titulo) LIKE ? ESCAPE '!' OR fold(instituicao) LIKE ? ESCAPE '!' OR fold(descricao) LIKE ? ESCAPE '!' OR fold(identifier) LIKE ? ESCAPE '!')");
+            let pattern = padrao_busca(s);
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern.clone()));
@@ -300,8 +310,8 @@ pub fn list_educacao_popularizacao(
     }
     if let Some(s) = search {
         if !s.trim().is_empty() {
-            sql.push_str(" AND (fold(titulo) LIKE ? OR fold(instituicao) LIKE ? OR fold(descricao) LIKE ? OR fold(identifier) LIKE ?)");
-            let pattern = format!("%{}%", crate::db::fold(s.trim()));
+            sql.push_str(" AND (fold(titulo) LIKE ? ESCAPE '!' OR fold(instituicao) LIKE ? ESCAPE '!' OR fold(descricao) LIKE ? ESCAPE '!' OR fold(identifier) LIKE ? ESCAPE '!')");
+            let pattern = padrao_busca(s);
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern.clone()));
@@ -338,8 +348,8 @@ pub fn list_encargos(
     }
     if let Some(s) = search {
         if !s.trim().is_empty() {
-            sql.push_str(" AND (fold(descricao) LIKE ? OR fold(identifier) LIKE ?)");
-            let pattern = format!("%{}%", crate::db::fold(s.trim()));
+            sql.push_str(" AND (fold(descricao) LIKE ? ESCAPE '!' OR fold(identifier) LIKE ? ESCAPE '!')");
+            let pattern = padrao_busca(s);
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern));
         }
@@ -372,9 +382,9 @@ pub fn list_disciplinas(
     if let Some(s) = search {
         if !s.trim().is_empty() {
             sql.push_str(
-                " AND (fold(disciplina) LIKE ? OR fold(curso) LIKE ? OR fold(identifier) LIKE ?)",
+                " AND (fold(disciplina) LIKE ? ESCAPE '!' OR fold(curso) LIKE ? ESCAPE '!' OR fold(identifier) LIKE ? ESCAPE '!')",
             );
-            let pattern = format!("%{}%", crate::db::fold(s.trim()));
+            let pattern = padrao_busca(s);
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern));
@@ -407,8 +417,8 @@ pub fn list_projetos(
     }
     if let Some(s) = search {
         if !s.trim().is_empty() {
-            sql.push_str(" AND (fold(descricao) LIKE ? OR fold(identifier) LIKE ?)");
-            let pattern = format!("%{}%", crate::db::fold(s.trim()));
+            sql.push_str(" AND (fold(descricao) LIKE ? ESCAPE '!' OR fold(identifier) LIKE ? ESCAPE '!')");
+            let pattern = padrao_busca(s);
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern));
         }
@@ -441,9 +451,9 @@ pub fn list_producoes(
     if let Some(s) = search {
         if !s.trim().is_empty() {
             sql.push_str(
-                " AND (fold(titulo) LIKE ? OR fold(journal) LIKE ? OR fold(identifier) LIKE ?)",
+                " AND (fold(titulo) LIKE ? ESCAPE '!' OR fold(journal) LIKE ? ESCAPE '!' OR fold(identifier) LIKE ? ESCAPE '!')",
             );
-            let pattern = format!("%{}%", crate::db::fold(s.trim()));
+            let pattern = padrao_busca(s);
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern));
@@ -476,8 +486,8 @@ pub fn list_patentes(
     }
     if let Some(s) = search {
         if !s.trim().is_empty() {
-            sql.push_str(" AND (fold(descricao) LIKE ? OR fold(identifier) LIKE ?)");
-            let pattern = format!("%{}%", crate::db::fold(s.trim()));
+            sql.push_str(" AND (fold(descricao) LIKE ? ESCAPE '!' OR fold(identifier) LIKE ? ESCAPE '!')");
+            let pattern = padrao_busca(s);
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern));
         }
@@ -509,8 +519,8 @@ pub fn list_eventos(
     }
     if let Some(s) = search {
         if !s.trim().is_empty() {
-            sql.push_str(" AND (fold(descricao) LIKE ? OR fold(identifier) LIKE ?)");
-            let pattern = format!("%{}%", crate::db::fold(s.trim()));
+            sql.push_str(" AND (fold(descricao) LIKE ? ESCAPE '!' OR fold(identifier) LIKE ? ESCAPE '!')");
+            let pattern = padrao_busca(s);
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern));
         }
@@ -543,9 +553,9 @@ pub fn list_orientacoes(
     if let Some(s) = search {
         if !s.trim().is_empty() {
             sql.push_str(
-                " AND (fold(aluno) LIKE ? OR fold(titulo) LIKE ? OR fold(identifier) LIKE ?)",
+                " AND (fold(aluno) LIKE ? ESCAPE '!' OR fold(titulo) LIKE ? ESCAPE '!' OR fold(identifier) LIKE ? ESCAPE '!')",
             );
-            let pattern = format!("%{}%", crate::db::fold(s.trim()));
+            let pattern = padrao_busca(s);
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern));
@@ -579,9 +589,9 @@ pub fn list_bancas(
     if let Some(s) = search {
         if !s.trim().is_empty() {
             sql.push_str(
-                " AND (fold(aluno) LIKE ? OR fold(titulo) LIKE ? OR fold(identifier) LIKE ?)",
+                " AND (fold(aluno) LIKE ? ESCAPE '!' OR fold(titulo) LIKE ? ESCAPE '!' OR fold(identifier) LIKE ? ESCAPE '!')",
             );
-            let pattern = format!("%{}%", crate::db::fold(s.trim()));
+            let pattern = padrao_busca(s);
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern.clone()));
             params_vec.push(Box::new(pattern));
@@ -657,20 +667,14 @@ pub fn add_subfolder_mapping(
     })
 }
 
-/// Condição SQL "o registro tem comprovante": arquivo anexado ou link (campo URL, ou DOI /
-/// endereço http no identificador). `t` é o prefixo da tabela ("" ou "r.").
-pub fn sql_tem_comprovante(t: &str) -> String {
-    format!(
-        "(({t}path IS NOT NULL AND TRIM({t}path) <> '') \
-          OR ({t}url IS NOT NULL AND TRIM({t}url) <> '') \
-          OR LOWER(TRIM({t}identifier)) LIKE '10.%/%' \
-          OR LOWER(TRIM({t}identifier)) LIKE 'doi:%' \
-          OR LOWER(TRIM({t}identifier)) LIKE 'http%')"
-    )
+/// Condição SQL "o registro tem arquivo de comprovante". Link e DOI contam à parte, não aqui.
+/// `t` é o prefixo da tabela ("" ou "r.").
+pub fn sql_tem_arquivo(t: &str) -> String {
+    format!("({t}path IS NOT NULL AND TRIM({t}path) <> '')")
 }
 
 /// App statistics
-pub fn get_app_stats(conn: &Connection, db_path: &str) -> Result<AppStatsDto> {
+pub fn get_app_stats(conn: &Connection) -> Result<AppStatsDto> {
     let mut counts = HashMap::new();
     let mut with_file = HashMap::new();
     let mut total_records: i64 = 0;
@@ -679,7 +683,7 @@ pub fn get_app_stats(conn: &Connection, db_path: &str) -> Result<AppStatsDto> {
         let (count, wf): (i64, i64) = conn.query_row(
             &format!(
                 "SELECT COUNT(*), COUNT(CASE WHEN {} THEN 1 END) FROM {}",
-                sql_tem_comprovante(""),
+                sql_tem_arquivo(""),
                 table
             ),
             [],
@@ -704,7 +708,6 @@ pub fn get_app_stats(conn: &Connection, db_path: &str) -> Result<AppStatsDto> {
         counts_by_category: counts,
         with_file_by_category: with_file,
         total_mappings,
-        db_path: db_path.to_string(),
     })
 }
 
@@ -1081,6 +1084,35 @@ pub fn insert_record(
     get_record_by_id(conn, table, id)
 }
 
+/// O identificador guarda o nome do arquivo quando o registro não tem DOI, ISBN ou outro código.
+fn nome_de_arquivo(identificador: &str) -> bool {
+    let id = identificador.to_ascii_lowercase();
+    !id.contains(['/', ':'])
+        && [".pdf", ".png", ".jpg", ".jpeg", ".webp"]
+            .iter()
+            .any(|ext| id.ends_with(ext))
+}
+
+/// Identificador depois de uma edição que não o informou. DOI, link ou outro código ficam;
+/// sem código próprio, vale o nome do primeiro arquivo do registro.
+pub(crate) fn identificador_apos_anexo(
+    atual: Option<String>,
+    arquivo_atual: &Option<String>,
+    arquivo: &Option<String>,
+    data: &Value,
+) -> Option<String> {
+    let proprio = atual
+        .as_deref()
+        .is_some_and(|i| !i.is_empty() && atual != *arquivo_atual && !nome_de_arquivo(i));
+    if proprio || arquivo.is_none() || arquivo == arquivo_atual {
+        return atual;
+    }
+    data["attachments"][0]["file"]
+        .as_str()
+        .map(str::to_string)
+        .or_else(|| arquivo.clone())
+}
+
 pub fn update_record(
     conn: &Connection,
     category: &str,
@@ -1136,10 +1168,8 @@ pub fn update_record(
     });
     let identifier = if data.get("identifier").is_some() {
         json_str(data, "identifier")
-    } else if file.is_some() && existing.file != file {
-        file.clone()
     } else {
-        existing.identifier
+        identificador_apos_anexo(existing.identifier, &existing.file, &file, data)
     };
     let log = Some(chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string());
 
@@ -1229,10 +1259,15 @@ pub fn update_record(
             } else if data.get("titulo").is_some() {
                 json_str(data, "titulo")
             } else {
-                existing.instituicao.or(existing.titulo)
+                existing.instituicao.clone()
             }
             .or_else(|| json_str(data, "descricao"));
-            let titulo = instituicao.clone();
+            // O título completo do XML não vai para a tela, mas a importação o usa para achar repetidos.
+            let titulo = if instituicao == existing.instituicao {
+                conn.query_row("SELECT titulo FROM atuacao WHERE id = ?1", [id], |r| r.get(0))?
+            } else {
+                instituicao.clone()
+            };
             let ano_fim = if data.get("ano_fim").is_some() {
                 json_i64(data, "ano_fim")
             } else {
@@ -1673,5 +1708,69 @@ mod autores_tests {
         assert!(autores_para_json(&json!(["A B", "C D"]), None)
             .unwrap()
             .contains("C D"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn anexar_arquivo_preserva_o_doi() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let com_doi = insert_record(
+            &conn,
+            "producoes",
+            &json!({"ano": 2025, "tipo": "Artigo", "titulo": "Com DOI", "identifier": "10.1000/xyz"}),
+            None,
+            None,
+        )
+        .unwrap();
+        let anexar = |id, nome: &str| {
+            update_record(&conn, "producoes", id, &json!({}), Some(nome.into()), None).unwrap()
+        };
+        let r = anexar(com_doi.id, "001_artigo.pdf");
+        assert_eq!(r.identifier.as_deref(), Some("10.1000/xyz"));
+        assert_eq!(r.file.as_deref(), Some("001_artigo.pdf"));
+
+        let sem_doi = insert_record(
+            &conn,
+            "producoes",
+            &json!({"ano": 2025, "tipo": "Artigo", "titulo": "Sem DOI"}),
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(anexar(sem_doi.id, "002_a.pdf").identifier.as_deref(), Some("002_a.pdf"));
+        assert_eq!(anexar(sem_doi.id, "003_b.pdf").identifier.as_deref(), Some("003_b.pdf"));
+
+        let edicao = update_record(&conn, "producoes", com_doi.id, &json!({"ano": 2024}), None, None);
+        assert_eq!(edicao.unwrap().identifier.as_deref(), Some("10.1000/xyz"));
+
+        let apos = |atual: &str, data| {
+            identificador_apos_anexo(Some(atual.into()), &Some("001_a.pdf".into()), &Some("002_b.pdf".into()), &data)
+        };
+        let link = "https://exemplo.org/artigo.pdf";
+        assert_eq!(apos(link, json!({})).as_deref(), Some(link));
+        let dois = json!({"attachments": [{"file": "001_a.pdf"}, {"file": "002_b.pdf"}]});
+        assert_eq!(apos("001_a.pdf", dois).as_deref(), Some("001_a.pdf"));
+    }
+
+    #[test]
+    fn editar_atuacao_preserva_o_titulo() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let nova = json!({"ano": 2019, "tipo": "Atuação profissional", "instituicao": "UFMT"});
+        let id = insert_record(&conn, "atuacao", &nova, None, None).unwrap().id;
+        let titulo = || -> String {
+            conn.query_row("SELECT titulo FROM atuacao WHERE id = ?1", [id], |r| r.get(0)).unwrap()
+        };
+        let editar = |data| update_record(&conn, "atuacao", id, &data, None, None).unwrap();
+        conn.execute("UPDATE atuacao SET titulo = 'Bolsista — UFMT' WHERE id = ?1", [id]).unwrap();
+
+        editar(json!({"descricao": "20 h semanais", "instituicao": "UFMT"}));
+        assert_eq!(titulo(), "Bolsista — UFMT");
+        editar(json!({"instituicao": "UFMT Cuiabá"}));
+        assert_eq!(titulo(), "UFMT Cuiabá");
     }
 }

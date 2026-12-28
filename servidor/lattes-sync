@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Traz a Entrada do Google Drive e envia uma cópia do Lattes Manager ao Drive e ao OneDrive.
+
+A cópia vai só do servidor para a nuvem. O banco SQLite aberto não é sincronizado: vai um
+snapshot consistente. O que some ou muda localmente fica em Versoes/<dia> no remoto.
+"""
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+from contextlib import closing
+from datetime import date
+from pathlib import Path
+
+BASE = Path.home() / ".local/share/lattes-manager"
+DADOS = BASE / "dados"
+ENTRADA = BASE / "entrada"
+ESTADO = Path.home() / ".local/state/lattes-manager"
+DRIVE = "gdrive:LattesManager"
+DESTINOS = {"gdrive": DRIVE, "onedrive": "onedrive:ideapad-backups/lattes-manager"}
+RCLONE = shutil.which("rclone", path=f"{Path.home()}/.local/bin:/usr/bin") or "rclone"
+VIVOS = ("lattes.db", "lattes.db-wal", "lattes.db-shm", "lattes.db-journal")
+
+
+def rclone(*args: str) -> None:
+    p = subprocess.run([RCLONE, *args], capture_output=True, text=True, timeout=3000)
+    if p.returncode:
+        raise RuntimeError(f"rclone {args[0]}: {p.stderr.strip()[-400:]}")
+
+
+def impressao() -> str:
+    """Muda quando algum arquivo entra, sai ou é alterado."""
+    h = hashlib.sha256()
+    for p in sorted(DADOS.rglob("*")):
+        if p.is_file() and p.name != "lattes.db-shm":
+            st = p.stat()
+            h.update(f"{p.relative_to(DADOS)}|{st.st_size}|{st.st_mtime_ns}\n".encode())
+    return h.hexdigest()
+
+
+def snapshot() -> Path:
+    dst = ESTADO / "snapshot" / "lattes.db"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_suffix(".tmp")
+    tmp.unlink(missing_ok=True)
+    origem = f"file:{DADOS / 'lattes.db'}?mode=ro"
+    with closing(sqlite3.connect(origem, uri=True, timeout=15)) as a, closing(sqlite3.connect(tmp)) as b:
+        a.backup(b)
+        if b.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+            raise RuntimeError("snapshot do banco com erro")
+    os.replace(tmp, dst)
+    return dst
+
+
+def enviar(remoto: str, snap: Path) -> None:
+    versoes = f"{remoto}/Versoes/{date.today().isoformat()}"
+    fora = [x for v in VIVOS for x in ("--exclude", f"/{v}")]
+    rclone("sync", str(DADOS), f"{remoto}/Comprovantes", "--backup-dir", f"{versoes}/Comprovantes", *fora)
+    rclone("copy", str(snap.parent), f"{remoto}/Banco", "--include", "/lattes.db", "--backup-dir", f"{versoes}/Banco")
+
+
+def main() -> int:
+    ESTADO.mkdir(parents=True, exist_ok=True)
+    trava = open(ESTADO / "trava", "w")
+    try:
+        fcntl.flock(trava, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return 0
+    erros = []
+    ENTRADA.mkdir(parents=True, exist_ok=True)
+    try:
+        rclone("mkdir", f"{DRIVE}/Entrada")
+        rclone("copy", f"{DRIVE}/Entrada", str(ENTRADA), "--drive-export-formats", "pdf")
+    except Exception as e:
+        erros.append(f"entrada: {e}")
+
+    if not (DADOS / "lattes.db").is_file():
+        erros.append("banco não encontrado; nada foi enviado")
+    else:
+        atual = impressao()
+        snap = None
+        for nome, remoto in DESTINOS.items():
+            marca = ESTADO / f"enviado-{nome}"
+            if marca.is_file() and marca.read_text() == atual:
+                continue
+            try:
+                snap = snap or snapshot()
+                enviar(remoto, snap)
+                marca.write_text(atual)
+                print(f"{nome}: cópia atualizada")
+            except Exception as e:
+                erros.append(f"{nome}: {e}")
+    for e in erros:
+        print(e, file=sys.stderr)
+    return 1 if erros else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

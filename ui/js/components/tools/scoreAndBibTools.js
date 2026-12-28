@@ -2,10 +2,11 @@
 // e Exportador Bibliográfico (BibTeX / RIS / ABNT / Vancouver).
 
 import { api } from "../../api.js";
-import { CATEGORY_SCHEMAS, escapeHtml, showToast } from "../../utils.js";
+import { autoresLista, CATEGORY_SCHEMAS, escapeHtml, showToast } from "../../utils.js";
 import { BASE_LABEL, cloneGroups, cloneRules, DEFAULT_BAREMAS, labelSemCodigo, recordHasProof, resolveBaremas, RN114_TABELAS, scoreRecords } from "../../scoring.js";
 import { describeMatch, openBaremaEditor } from "./baremaEditor.js";
 import { carregarFi, comMetricas } from "../../revistas.js";
+import { autoresAbnt, autoresBib, autoresDoRegistro, autoresVancouver } from "../../autores.js";
 
 // ==========================================
 // 1. SIMULADOR DE PONTUAÇÃO (os baremas são cadastrados em baremaEditor.js)
@@ -108,7 +109,7 @@ export async function renderScoreCalculatorTool(view) {
       qualis: it.rec.qualis || "",
       hasProof: recordHasProof(it.rec),
       pts: it.pts,
-      note: it.note || (it.anos != null ? `${it.anos} ano(s) novo(s) no período` : ""),
+      note: it.note || (it.anos != null ? `${it.anos} ${it.anos === 1 ? "ano novo" : "anos novos"} no período` : ""),
     });
     const ruleSummary = sc.byRule.map((b) => ({ rule: b.rule, items: b.items.map(toDetail), rawPts: b.raw, cappedPts: b.pts }));
     const detailed = ruleSummary.flatMap((b) => b.items);
@@ -119,9 +120,9 @@ export async function renderScoreCalculatorTool(view) {
   function draw() {
     if (!st.recordsByCat) {
       view.shell(
-        "Simulador de Pontuação (Progressão / Promoção / PQ)",
-        "Carregando registros de todas as categorias...",
-        `<div class="tl-empty">⏳ Lendo registros do banco de dados...</div>`
+        "Simular pontuação",
+        "",
+        `<div class="tl-empty">Carregando registros…</div>`
       );
       return;
     }
@@ -157,15 +158,17 @@ export async function renderScoreCalculatorTool(view) {
 
     const periodText = st.yearFrom || st.yearTo ? `${st.yearFrom || "Início"} – ${st.yearTo || "Atual"}` : "Todo o histórico";
 
+    const activeRuleCount = ruleSummary.filter((b) => b.items.length > 0).length;
+
     view.shell(
-      "Simulador de Pontuação",
-      "Escolha o barema e o período e veja quanto o seu currículo pontua. Os baremas são cadastrados em Ferramentas › Cadastro de baremas.",
+      "Simular pontuação",
+      "",
       `
-      <div class="tl-bar" style="flex-wrap:wrap; gap:10px; align-items:flex-end;">
+      <div class="tl-bar" style="flex-wrap:wrap; gap:12px; align-items:flex-end;">
         <div style="display:flex; flex-direction:column; gap:4px; min-width:260px; flex:1 1 100%;">
-          <label for="sc-preset" style="font-size:11.5px; font-weight:700; color:var(--text-secondary);">Modelo de Barema</label>
-          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-            <select id="sc-preset" class="form-select" title="${escapeHtml(st.activeBarema?.name || "")}" style="min-height:34px; padding-top:4px; padding-bottom:4px; line-height:1.35; flex:1; min-width:220px;">
+          <label for="sc-preset" style="font-size:var(--t-s); font-weight:500; color:var(--text-secondary);">Modelo de barema</label>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <select id="sc-preset" class="form-select" title="${escapeHtml(st.activeBarema?.name || "")}" style=" flex:1; min-width:220px;">
               <optgroup label="Modelos padrão">
                 ${resolveBaremas(st.customBaremas).filter((b) => !b.custom).map((b) =>
                   `<option value="${escapeHtml(b.id)}" ${st.presetId === b.id ? "selected" : ""}>${escapeHtml(b.name)}</option>`
@@ -177,16 +180,16 @@ export async function renderScoreCalculatorTool(view) {
                 ).join("")}
               </optgroup>` : ""}
             </select>
-            <button type="button" class="btn btn-secondary btn-sm" id="sc-edit-barema" title="Abre o Cadastro de baremas neste barema (itens, pesos, tetos, grupos e documentos)">📐 Editar este barema</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="sc-edit-barema" title="Abre a edição deste barema (itens, pesos, tetos, grupos e documentos)">Editar barema</button>
           </div>
         </div>
         <div style="display:flex; flex-direction:column; gap:4px; width:92px;">
-          <label for="sc-yfrom" style="font-size:11.5px; font-weight:700; color:var(--text-secondary);">De</label>
-          <input type="number" id="sc-yfrom" class="form-input mono" value="${st.yearFrom === "" ? "" : escapeHtml(String(st.yearFrom))}" placeholder="Todos" style="height:34px;" />
+          <label for="sc-yfrom" style="font-size:var(--t-s); font-weight:500; color:var(--text-secondary);">De</label>
+          <input type="number" id="sc-yfrom" class="form-input num" value="${st.yearFrom === "" ? "" : escapeHtml(String(st.yearFrom))}" placeholder="Todos" />
         </div>
         <div style="display:flex; flex-direction:column; gap:4px; width:92px;">
-          <label for="sc-yto" style="font-size:11.5px; font-weight:700; color:var(--text-secondary);">Até</label>
-          <input type="number" id="sc-yto" class="form-input mono" value="${st.yearTo === "" ? "" : escapeHtml(String(st.yearTo))}" placeholder="Atual" style="height:34px;" />
+          <label for="sc-yto" style="font-size:var(--t-s); font-weight:500; color:var(--text-secondary);">Até</label>
+          <input type="number" id="sc-yto" class="form-input num" value="${st.yearTo === "" ? "" : escapeHtml(String(st.yearTo))}" placeholder="Atual" />
         </div>
         <div style="display:flex; gap:4px;">
           <button type="button" class="btn btn-secondary btn-sm" data-sc-range="2">2 anos</button>
@@ -195,78 +198,78 @@ export async function renderScoreCalculatorTool(view) {
           <button type="button" class="btn btn-secondary btn-sm" data-sc-range="all">Tudo</button>
         </div>
         <div style="display:flex; flex-direction:column; gap:4px; width:92px;">
-          <label for="sc-goal" style="font-size:11.5px; font-weight:700; color:var(--text-secondary);">Meta (pts)</label>
-          <input type="number" id="sc-goal" class="form-input mono" step="1" min="0" value="${escapeHtml(String(st.goal))}" style="height:34px;" />
+          <label for="sc-goal" style="font-size:var(--t-s); font-weight:500; color:var(--text-secondary);">Meta (pts)</label>
+          <input type="number" id="sc-goal" class="form-input num" step="1" min="0" value="${escapeHtml(String(st.goal))}" />
         </div>
         ${rn ? `
         <div style="display:flex; flex-direction:column; gap:4px; width:100px;" title="Semestres efetivamente avaliados (RN 114: 4; mais 1 a cada semestre acrescido pelo art. 11)">
-          <label for="sc-sem" style="font-size:11.5px; font-weight:700; color:var(--text-secondary);">Semestres</label>
-          <input type="number" id="sc-sem" class="form-input mono" step="1" min="1" max="12" value="${escapeHtml(String(st.semesters))}" style="height:34px;" />
+          <label for="sc-sem" style="font-size:var(--t-s); font-weight:500; color:var(--text-secondary);">Semestres</label>
+          <input type="number" id="sc-sem" class="form-input num" step="1" min="1" max="12" value="${escapeHtml(String(st.semesters))}" />
         </div>
-        <div style="display:flex; flex-direction:column; gap:4px; width:150px;">
-          <label for="sc-regime" style="font-size:11.5px; font-weight:700; color:var(--text-secondary);">Regime</label>
-          <select id="sc-regime" class="form-select" style="min-height:34px; padding-top:4px; padding-bottom:4px; line-height:1.35;">
+        <div style="display:flex; flex-direction:column; gap:4px; width:208px;">
+          <label for="sc-regime" style="font-size:var(--t-s); font-weight:500; color:var(--text-secondary);">Regime</label>
+          <select id="sc-regime" class="form-select" style="">
             ${[["DE", "Dedicação exclusiva"], ["40", "40 horas"], ["20", "20 horas"]].map(([v, l]) => `<option value="${v}" ${String(st.regime) === v ? "selected" : ""}>${l}</option>`).join("")}
           </select>
         </div>` : ""}
       </div>
 
-      <div class="tl-bar" style="flex-wrap:wrap; gap:10px; margin-top:8px;">
-        <label style="display:flex; align-items:center; gap:7px; font-size:13px; cursor:pointer;">
+      <div class="tl-bar" style="flex-wrap:wrap; gap:12px; margin-top:8px;">
+        <label style="display:flex; align-items:center; gap:8px; font-size:var(--t-m); cursor:pointer;">
           <input type="checkbox" id="sc-only-proof" ${st.onlyWithProof ? "checked" : ""} />
-          Contar apenas registros com comprovante anexado
+          Contar apenas registros com comprovante
         </label>
         <div style="flex:1"></div>
-        <button type="button" class="btn btn-secondary btn-sm" id="sc-reload">🔄 Recarregar dados</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="sc-reload">Recarregar dados</button>
       </div>
 
-      <div style="margin:12px 0; padding:16px 18px; border-radius:12px; background:var(--surface-2); border:1px solid ${goalReached ? "rgba(16,185,129,0.45)" : "var(--border-light)"};">
-        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px;">
+      <div style="margin:12px 0; padding:16px 16px; border-radius:var(--radius-lg); background:var(--surface-bg);">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px;">
           <div>
-            <div style="font-size:12px; font-weight:700; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.04em;">
-              Pontuação Calculada · ${escapeHtml(periodText)} ${st.onlyWithProof ? "· Somente com comprovante" : ""}
+            <div style="font-size:var(--t-s); font-weight:500; color:var(--text-secondary);">
+              Pontuação calculada, ${escapeHtml(periodText)}${st.onlyWithProof ? ", somente com comprovante" : ""}
             </div>
             <div style="display:flex; align-items:baseline; gap:12px; margin-top:4px; flex-wrap:wrap;">
-              <span style="font-size:30px; font-weight:800; color:${goalReached ? "#10b981" : "var(--primary,#818cf8)"};" class="mono">${fmtPts(totalCapped)} pts</span>
-              ${goal > 0 ? `<span style="font-size:13px; color:var(--text-secondary);">Meta: <b>${fmtPts(goal)} pts</b> (${pct}%${goalReached ? " — Meta atingida!" : ""})</span>` : ""}
-              ${totalRaw > totalCapped ? `<span style="font-size:12px; color:var(--warning,#f59e0b);">Bruto sem tetos: ${fmtPts(totalRaw)} pts</span>` : ""}
+              <span style="font-size:var(--t-xl); font-weight:600; color:${goalReached ? "#10b981" : "var(--link)"};" class="num">${fmtPts(totalCapped)} pts</span>
+              ${goal > 0 ? `<span style="font-size:var(--t-m); color:var(--text-secondary);">Meta: <b>${fmtPts(goal)} pts</b> (${pct}%${goalReached ? ", atingida" : ""})</span>` : ""}
+              ${totalRaw > totalCapped ? `<span style="font-size:var(--t-s); color:var(--warning,#f59e0b);">Bruto sem tetos: ${fmtPts(totalRaw)} pts</span>` : ""}
             </div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary btn-sm" id="sc-export-xlsx">📊 Exportar Planilha (.xlsx)</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="sc-barema-pdf" title="PDF com a tabela de pontuação do barema: grupos, itens, critérios, pesos e tetos">🖨 PDF do barema</button>
-            <button type="button" class="btn btn-primary btn-sm" id="sc-package" ${detailed.length ? "" : "disabled"} title="Exporta a planilha de pontuação e abre o gerador de PDF só com os registros que pontuam neste período">📦 Pacote do interstício</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="sc-copy">📋 Copiar Resumo</button>
+            <button type="button" class="btn btn-primary btn-sm" id="sc-export-xlsx">Exportar planilha</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="sc-barema-pdf" title="PDF com a tabela de pontuação do barema: grupos, itens, critérios, pesos e tetos">PDF do barema</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="sc-package" ${detailed.length ? "" : "disabled"} title="Exporta a planilha de pontuação e abre o gerador de PDF só com os registros que pontuam neste período">Pacote do interstício</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="sc-copy">Copiar resumo</button>
           </div>
         </div>
         ${goal > 0 ? `<div class="sc-progress-track"><div class="sc-progress-fill ${goalReached ? "done" : ""}" style="width:${pct}%"></div></div>` : ""}
-        <div style="font-size:12px; color:var(--text-secondary); margin-top:8px;">
-          <b>${detailed.length}</b> registro(s) pontuado(s) em <b>${ruleSummary.filter((b) => b.items.length > 0).length}</b> critério(s) ativos.
+        <div style="font-size:var(--t-s); color:var(--text-secondary); margin-top:8px;">
+          <b>${detailed.length}</b> ${detailed.length === 1 ? "registro pontuado" : "registros pontuados"} em <b>${activeRuleCount}</b> ${activeRuleCount === 1 ? "critério ativo" : "critérios ativos"}.
         </div>
         ${rn ? `<div class="sc-rn">
           ${sc.groups.map((g) => `<div class="sc-rn-tab" style="--c:${g.color}">
             <b>${escapeHtml(g.name)}</b>
-            <span class="mono">t = ${fmtPts(g.conv.t)} un. · u = t ÷ ${g.conv.sem} = ${g.conv.u.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} · p(u) = ${g.conv.pu} (Tabela 4) · × ${g.conv.sem}/4</span>
-            <strong class="mono">${fmtPts(g.pts)} pts</strong>
+            <span class="mono">t = ${fmtPts(g.conv.t)} un., u = t ÷ ${g.conv.sem} = ${g.conv.u.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}, p(u) = ${g.conv.pu} (Tabela 4), × ${g.conv.sem}/4</span>
+            <strong class="num">${fmtPts(g.pts)} pts</strong>
           </div>`).join("") || `<div class="sc-rn-tab"><span>Nenhuma atividade pontuada.</span></div>`}
           <div class="sc-rn-check ${sc.rn114.ensinoOk ? "ok" : "no"}">
-            ${sc.rn114.ensinoOk ? "✓" : "✗"} Ensino: <b>${fmtPts(sc.rn114.ensino)} pts</b> — mínimo de ${fmtPts(sc.rn114.ensinoMin)} pts ${String(sc.rn114.regime) === "20" ? "(regime de 20 h: toda a pontuação no ensino)" : `(50% de ${fmtPts(goal)}, art. 12 §2º)`}
+            Ensino: <b>${fmtPts(sc.rn114.ensino)} pts</b>, mínimo de ${fmtPts(sc.rn114.ensinoMin)} pts ${String(sc.rn114.regime) === "20" ? "(regime de 20 h: toda a pontuação no ensino)" : `(50% de ${fmtPts(goal)}, art. 12 §2º)`}
           </div>
-          <div class="sc-rn-note">RN 114/2017/CUn: unidades = quantidade × FM; em cada tabela, u = unidades ÷ semestres → pontos pela Tabela 4 (máx. 40) → × semestres ÷ 4. Aprovação: ${fmtPts(goal)} pts. Itens por semestre (funções, orientação × semestre) contam 1 semestre por registro.</div>
+          <div class="sc-rn-note">RN 114/2017/CUn: unidades = quantidade × FM; em cada tabela, u = unidades ÷ semestres, pontos pela Tabela 4 (máx. 40), multiplicado por semestres ÷ 4. Aprovação: ${fmtPts(goal)} pts. Itens por semestre contam 1 semestre por registro.</div>
         </div>` : ""}
         ${gm ? `<div class="sc-rn">
           ${sc.groups.map((g) => `<div class="sc-rn-tab" style="--c:${g.color}">
             <b>${escapeHtml(g.name)}</b>
-            <span>${g.qtd} registro(s)${g.groupCap != null ? ` · soma ${fmtPts(g.sum)} · teto do grupo ${fmtPts(g.groupCap)}` : ""}${g.pick === "max" ? " · vale só o de maior pontuação" : ""}${g.allYears ? " · qualquer ano" : ""}${g.before ? " · anteriores ao período" : ""}</span>
-            <strong class="mono">${fmtPts(g.pts)} pts</strong>
+            <span>${g.qtd} ${g.qtd === 1 ? "registro" : "registros"}${g.groupCap != null ? `, soma ${fmtPts(g.sum)}, teto do grupo ${fmtPts(g.groupCap)}` : ""}${g.pick === "max" ? ", vale só o maior" : ""}${g.allYears ? ", qualquer ano" : ""}${g.before ? ", anteriores ao período" : ""}</span>
+            <strong class="num">${fmtPts(g.pts)} pts</strong>
           </div>`).join("") || `<div class="sc-rn-tab"><span>Nenhum item pontuado.</span></div>`}
         </div>` : ""}
       </div>
 
-      <div style="margin-bottom:14px;">
-        <b style="font-size:13px; color:var(--text-secondary); display:block; margin-bottom:6px;">Resumo por Critério (clique em uma linha para filtrar os itens abaixo)</b>
+      <div style="margin-bottom:16px;">
+        <b style="font-size:var(--t-m); color:var(--text-secondary); display:block; margin-bottom:8px;">Resumo por critério</b>
         <div class="tl-table sm" style="max-height:240px;">
-          <table class="data-table">
+          <table class="data-table sc-resumo">
             <thead>
               <tr>
                 <th>Critério</th>
@@ -280,29 +283,29 @@ export async function renderScoreCalculatorTool(view) {
             </thead>
             <tbody>
               ${ruleSummary.filter((b) => b.items.length > 0).map((b) => `
-                <tr data-sc-rule-jump="${b.rule.id}" style="cursor:pointer; ${st.ruleFilter === b.rule.id ? "background:rgba(99,102,241,0.14);" : ""}">
-                  <td style="font-weight:600;">${escapeHtml(b.rule.label)}</td>
+                <tr data-sc-rule-jump="${b.rule.id}" class="${st.ruleFilter === b.rule.id ? "row-selected" : ""}" style="cursor:pointer;">
+                  <td style="font-weight:500;">${escapeHtml(b.rule.label)}</td>
                   <td><span class="badge badge-tipo">${escapeHtml(gm ? grupoNome(b.rule.group) : CATEGORY_SCHEMAS[b.rule.category]?.name || b.rule.category)}</span></td>
-                  <td style="text-align:right;" class="mono">${b.items.length}</td>
-                  <td style="text-align:right;" class="mono">${b.rule.weight.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</td>
-                  <td style="text-align:right;" class="mono">${rn ? escapeHtml((BASE_LABEL[b.rule.base || "item"] || "").replace(/ \(.*\)/, "")) : fmtPts(b.rawPts)}</td>
-                  <td style="text-align:right;" class="mono">${rn ? (b.rule.table === "ensino" ? "1" : "2") : b.rule.cap != null ? fmtPts(b.rule.cap) : "—"}</td>
-                  <td style="text-align:right; font-weight:700; color:var(--primary,#818cf8);" class="mono">${fmtPts(b.cappedPts)}</td>
+                  <td style="text-align:right;" class="num">${b.items.length}</td>
+                  <td style="text-align:right;" class="num">${b.rule.weight.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</td>
+                  <td style="text-align:right;" class="num">${rn ? escapeHtml((BASE_LABEL[b.rule.base || "item"] || "").replace(/ \(.*\)/, "")) : fmtPts(b.rawPts)}</td>
+                  <td style="text-align:right;" class="num">${rn ? (b.rule.table === "ensino" ? "1" : "2") : b.rule.cap != null ? fmtPts(b.rule.cap) : ""}</td>
+                  <td style="text-align:right; font-weight:600; color:var(--link);" class="num">${fmtPts(b.cappedPts)}</td>
                 </tr>
-              `).join("") || `<tr><td colspan="7" style="text-align:center; padding:16px; color:var(--text-secondary);">Nenhum registro pontuou com os filtros atuais.</td></tr>`}
+              `).join("") || `<tr><td colspan="7" style="text-align:center; padding:16px; color:var(--text-secondary);">Nenhum registro pontuou com os filtros atuais. Amplie o período ou desmarque o filtro de comprovante.</td></tr>`}
             </tbody>
           </table>
         </div>
       </div>
 
-      <div class="tl-bar" style="flex-wrap:wrap; gap:10px; margin-bottom:6px;">
-        <select id="sc-rule-filter" class="form-select" style="width:auto; min-width:240px; min-height:32px; padding-top:4px; padding-bottom:4px; line-height:1.35;">
+      <div class="tl-bar" style="flex-wrap:wrap; gap:12px; margin-bottom:8px;">
+        <select id="sc-rule-filter" class="form-select" style="width:auto; min-width:240px;">
           <option value="all">Todos os critérios pontuados (${detailed.length})</option>
           ${ruleSummary.filter((b) => b.items.length > 0).map((b) =>
-            `<option value="${b.rule.id}" ${st.ruleFilter === b.rule.id ? "selected" : ""}>${escapeHtml(b.rule.label)} (${b.items.length} · ${fmtPts(b.cappedPts)} pts)</option>`
+            `<option value="${b.rule.id}" ${st.ruleFilter === b.rule.id ? "selected" : ""}>${escapeHtml(b.rule.label)} (${b.items.length}, ${fmtPts(b.cappedPts)} pts)</option>`
           ).join("")}
         </select>
-        <input type="text" id="sc-search" class="form-input" value="${escapeHtml(st.query)}" placeholder="Filtrar registros detalhados..." style="flex:1; min-width:180px; height:32px;" />
+        <input type="text" id="sc-search" class="form-input" value="${escapeHtml(st.query)}" placeholder="Filtrar registros" style="flex:1; min-width:180px;" />
       </div>
 
       <div class="tl-table" style="max-height:360px;">
@@ -313,28 +316,28 @@ export async function renderScoreCalculatorTool(view) {
                 <th style="width:68px;">Ano</th>
                 <th style="width:160px;">Categoria</th>
                 <th style="width:200px;">Critério</th>
-                <th>Título / Descrição</th>
+                <th>Título</th>
                 <th style="width:94px;">Comprov.</th>
                 <th style="width:82px; text-align:right;">${rn ? "Unid." : "Pontos"}</th>
               </tr>
             </thead>
             <tbody>
               ${visibleDetails.slice(0, 600).map((it) => `<tr>
-                <td class="mono">${it.ano || "—"}</td>
+                <td class="mono">${it.ano || ""}</td>
                 <td><span class="badge badge-tipo">${escapeHtml(it.categoryLabel)}</span></td>
-                <td style="font-size:12px;">${escapeHtml(it.ruleLabel)}</td>
+                <td style="font-size:var(--t-s);">${escapeHtml(it.ruleLabel)}</td>
                 <td>
                   <div style="font-weight:600;">${escapeHtml(it.titulo)}</div>
-                  <div style="font-size:11px; color:var(--text-secondary);">
-                    ${it.tipo ? escapeHtml(it.tipo) : ""} ${it.qualis ? `· Qualis <b>${escapeHtml(it.qualis)}</b>` : ""} ${it.note ? `· <i>${escapeHtml(it.note)}</i>` : ""}
+                  <div style="font-size:var(--t-s); color:var(--text-secondary);">
+                    ${[it.tipo ? escapeHtml(it.tipo) : "", it.qualis ? `Qualis <b>${escapeHtml(it.qualis)}</b>` : "", it.note ? `<i>${escapeHtml(it.note)}</i>` : ""].filter(Boolean).join(", ")}
                   </div>
                 </td>
-                <td>${it.hasProof ? `<span class="badge" style="background:rgba(16,185,129,0.16);color:#10b981;">📎 Sim</span>` : `<span style="font-size:11.5px; color:var(--text-secondary);">Não</span>`}</td>
-                <td style="text-align:right; font-weight:700;" class="mono">${fmtPts(it.pts)}</td>
+                <td>${it.hasProof ? `<span class="badge" style="color:var(--success,#10b981);">Sim</span>` : `<span style="font-size:var(--t-s); color:var(--text-secondary);">Não</span>`}</td>
+                <td style="text-align:right; font-weight:600;" class="num">${fmtPts(it.pts)}</td>
               </tr>`).join("")}
             </tbody>
           </table>
-        ` : `<div class="tl-empty">Nenhum registro encontrado para o filtro selecionado.</div>`}
+        ` : `<div class="tl-empty">Nenhum registro neste filtro. Limpe a busca ou escolha outro critério.</div>`}
       </div>
       `
     );
@@ -430,28 +433,28 @@ export async function renderScoreCalculatorTool(view) {
 
     view.el.querySelector("#sc-copy")?.addEventListener("click", async () => {
       const lines = [
-        `=== SIMULADOR DE PONTUAÇÃO: ${st.activeBarema.name} ===`,
-        `Período: ${periodText} | Somente com comprovante: ${st.onlyWithProof ? "Sim" : "Não"}`,
-        `Pontuação ${rn ? "final (RN 114, Tabela 4)" : "Total (com tetos)"}: ${fmtPts(totalCapped)} pts (Meta: ${fmtPts(goal)} pts · ${pct}%)`,
+        `Simulação de pontuação: ${st.activeBarema.name}`,
+        `Período: ${periodText}, somente com comprovante: ${st.onlyWithProof ? "Sim" : "Não"}`,
+        `Pontuação ${rn ? "final (RN 114, Tabela 4)" : "total (com tetos)"}: ${fmtPts(totalCapped)} pts (Meta: ${fmtPts(goal)} pts, ${pct}%)`,
         ...(rn
           ? [
             ...sc.groups.map((g) => `${g.name}: t = ${fmtPts(g.conv.t)} un.; u = t/${g.conv.sem} = ${g.conv.u.toFixed(2)}; p(u) = ${g.conv.pu}; pontos = ${fmtPts(g.pts)}`),
-            `Ensino: ${fmtPts(sc.rn114.ensino)} pts (mínimo ${fmtPts(sc.rn114.ensinoMin)}) ${sc.rn114.ensinoOk ? "OK" : "NÃO ATINGIDO"}`,
+            `Ensino: ${fmtPts(sc.rn114.ensino)} pts (mínimo ${fmtPts(sc.rn114.ensinoMin)}) ${sc.rn114.ensinoOk ? "OK" : "não atingido"}`,
           ]
           : gm
             ? sc.groups.map((g) => `${g.name}: ${fmtPts(g.pts)} pts${g.groupCap != null ? ` (soma ${fmtPts(g.sum)}; teto ${fmtPts(g.groupCap)})` : ""}${g.pick === "max" ? " (vale só o maior)" : ""}`)
             : []),
         "",
-        "--- RESUMO POR CRITÉRIO ---",
+        "Resumo por critério:",
         ...ruleSummary
           .filter((b) => b.items.length > 0)
           .map((b) => `${b.rule.label}: ${b.items.length}x ${fmtPts(b.rule.weight)} = ${fmtPts(b.cappedPts)} ${un}${b.rule.cap != null && !rn ? ` (teto ${fmtPts(b.rule.cap)})` : ""}`),
       ];
       try {
         await navigator.clipboard.writeText(lines.join("\n"));
-        showToast("Resumo de pontuação copiado!", "success", 3000);
+        showToast("Resumo copiado.", "success", 3000);
       } catch {
-        showToast("Erro ao copiar resumo", "error");
+        showToast("Erro ao copiar resumo.", "error");
       }
     });
 
@@ -507,7 +510,7 @@ export async function renderScoreCalculatorTool(view) {
           ]),
         };
         await api.exportXlsx([resumoSheet, detalhesSheet]);
-        showToast("Planilha de pontuação exportada com sucesso!", "success");
+        showToast("Planilha exportada.", "success");
         return true;
       } catch (e) {
         showToast(`Erro ao exportar Excel: ${e}`, "error");
@@ -538,7 +541,7 @@ export async function renderScoreCalculatorTool(view) {
           }
         );
         const saved = await api.writeReport(bytes);
-        showToast(`🖨 PDF do barema salvo: ${String(saved).split(/[\\/]/).pop()}`, "success", 4500);
+        showToast(`PDF do barema salvo: ${String(saved).split(/[\\/]/).pop()}`, "success", 4500);
         api.revealInExplorer(saved).catch(() => {});
       } catch (err) {
         showToast(`Erro ao gerar o PDF do barema: ${err}`, "error", 6000);
@@ -553,10 +556,11 @@ export async function renderScoreCalculatorTool(view) {
       if (!view.openReport) return;
       const withProof = detailed.filter((it) => it.hasProof).length;
       if (withProof < detailed.length) {
-        showToast(`${detailed.length - withProof} registro(s) pontuados estão sem comprovante e aparecerão no PDF marcados como "sem comprovante".`, "info", 6000);
+        const diff = detailed.length - withProof;
+        showToast(`${diff} ${diff === 1 ? "registro pontuado está sem comprovante e aparecerá" : "registros pontuados estão sem comprovante e aparecerão"} no PDF marcados como "sem comprovante".`, "info", 6000);
       }
       view.openReport({
-        title: `Comprovantes · ${st.activeBarema.name}`,
+        title: `Comprovantes: ${st.activeBarema.name}`,
         periodLabel: periodText,
         items: detailed.map((it) => ({ category: it.category, id: it.id })),
         score: { ...sc, period: periodText, byRule: undefined, items: sc.items.map((x) => { const c = { ...x }; delete c.rec; return c; }) },
@@ -574,55 +578,8 @@ export async function renderScoreCalculatorTool(view) {
 // ==========================================
 // 2. EXPORTADOR BIBLIOGRÁFICO (BibTeX / RIS / ABNT / Vancouver)
 // ==========================================
-const LOWER_PT_SET = new Set(["a", "ao", "aos", "as", "com", "da", "das", "de", "do", "dos", "e", "em", "na", "nas", "no", "nos", "o", "os", "ou", "para", "pela", "pelas", "pelo", "pelos", "por", "sem", "sob", "sobre", "van", "von", "der", "di", "du", "le"]);
-
 function stripAccents(s) {
   return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-}
-
-function formatAbntAuthor(raw) {
-  const s = String(raw || "").trim().replace(/\s+/g, " ");
-  if (!s) return "AUTOR, Desconhecido";
-  if (s.includes(",")) {
-    const [last, ...rest] = s.split(",");
-    return `${last.trim().toLocaleUpperCase("pt-BR")}, ${rest.join(",").trim()}`;
-  }
-  const parts = s.split(" ").filter(Boolean);
-  if (parts.length < 2) return s.toLocaleUpperCase("pt-BR");
-  let last = parts.pop();
-  if (/^(Filho|Júnior|Junior|Neto|Sobrinho|Jr\.?)$/i.test(last) && parts.length > 1) {
-    last = `${parts.pop()} ${last}`;
-  }
-  const initials = parts.filter((p) => !LOWER_PT_SET.has(p.toLowerCase())).map((p) => `${p[0].toLocaleUpperCase("pt-BR")}.`).join(" ");
-  return `${last.toLocaleUpperCase("pt-BR")}, ${initials}`;
-}
-
-function formatVancouverAuthor(raw) {
-  const s = String(raw || "").trim().replace(/\s+/g, " ");
-  if (!s) return "Author";
-  if (s.includes(",")) {
-    const [last, rest] = s.split(",");
-    const ini = String(rest || "").trim().split(/[\s.]+/).filter(Boolean).map((p) => p[0].toUpperCase()).join("");
-    return `${last.trim()} ${ini}`.trim();
-  }
-  const parts = s.split(" ").filter(Boolean);
-  if (parts.length < 2) return s;
-  let last = parts.pop();
-  if (/^(Filho|Júnior|Junior|Neto|Sobrinho|Jr\.?)$/i.test(last) && parts.length > 1) {
-    last = `${parts.pop()} ${last}`;
-  }
-  const ini = parts.filter((p) => !LOWER_PT_SET.has(p.toLowerCase())).map((p) => p[0].toUpperCase()).join("");
-  return `${last} ${ini}`.trim();
-}
-
-function formatBibAuthor(raw) {
-  const s = String(raw || "").trim().replace(/\s+/g, " ");
-  if (!s) return "Autor Desconhecido";
-  if (s.includes(",")) return s;
-  const parts = s.split(" ").filter(Boolean);
-  if (parts.length < 2) return s;
-  const last = parts.pop();
-  return `${last}, ${parts.join(" ")}`;
 }
 
 function extractDoi(rec) {
@@ -641,7 +598,7 @@ function escapeLatex(s) {
 }
 
 function makeBibKey(author, year, title, usedKeys) {
-  const firstWordAuthor = stripAccents(formatBibAuthor(author).split(",")[0]).toLowerCase().replace(/[^a-z0-9]/g, "") || "autor";
+  const firstWordAuthor = stripAccents(author.sobrenome).toLowerCase().replace(/[^a-z0-9]/g, "") || "autor";
   const stop = new Set(["the", "and", "for", "with", "sobre", "para", "uma", "dos", "das", "from", "into"]);
   const words = stripAccents(title).toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length >= 3 && !stop.has(w));
   const titleSlug = words[0] || "work";
@@ -675,13 +632,13 @@ function detectRisType(tipo) {
 
 function toBibTeX(recs, opts) {
   const used = new Set();
-  const bibAuthor = formatBibAuthor(opts.authorName);
   return recs.map((r) => {
     const entryType = detectBibType(r.tipo);
-    const key = makeBibKey(opts.authorName, r.ano, r.titulo, used);
+    const autores = autoresDoRegistro(r, opts.authorName);
+    const key = makeBibKey(autores[0], r.ano, r.titulo, used);
     const doi = extractDoi(r);
     const lines = [`@${entryType}{${key},`];
-    lines.push(`  author = {${escapeLatex(bibAuthor)}},`);
+    lines.push(`  author = {${escapeLatex(autoresBib(autores).join(" and "))}},`);
     lines.push(`  title = {${escapeLatex(r.titulo || "Sem título")}},`);
     if (r.journal) {
       const venueField = entryType === "book" ? "publisher" : entryType === "inproceedings" || entryType === "incollection" ? "booktitle" : "journal";
@@ -705,12 +662,11 @@ function toBibTeX(recs, opts) {
 }
 
 function toRis(recs, opts) {
-  const risAuthor = formatBibAuthor(opts.authorName);
   return recs.map((r) => {
     const doi = extractDoi(r);
     const lines = [
       `TY  - ${detectRisType(r.tipo)}`,
-      `AU  - ${risAuthor}`,
+      ...autoresBib(autoresDoRegistro(r, opts.authorName)).map((a) => `AU  - ${a}`),
       `TI  - ${r.titulo || "Sem título"}`,
     ];
     if (r.journal) lines.push(`JO  - ${r.journal}`);
@@ -727,10 +683,10 @@ function toRis(recs, opts) {
 }
 
 function toAbnt(recs, opts) {
-  const au = formatAbntAuthor(opts.authorName);
   return recs.map((r) => {
     const doi = extractDoi(r);
-    const parts = [`${au}. ${String(r.titulo || "Sem título").replace(/\.$/, "")}.`];
+    const au = autoresAbnt(autoresDoRegistro(r, opts.authorName));
+    const parts = [`${au.replace(/\.$/, "")}. ${String(r.titulo || "Sem título").replace(/\.$/, "")}.`];
     if (r.journal) parts.push(`${String(r.journal).replace(/\.$/, "")},`);
     if (r.ano) parts.push(`${r.ano}.`);
     if (doi) parts.push(`DOI: https://doi.org/${doi}.`);
@@ -744,9 +700,9 @@ function toAbnt(recs, opts) {
 }
 
 function toVancouver(recs, opts) {
-  const au = formatVancouverAuthor(opts.authorName);
   return recs.map((r, i) => {
     const doi = extractDoi(r);
+    const au = autoresVancouver(autoresDoRegistro(r, opts.authorName));
     const parts = [`${i + 1}. ${au}. ${String(r.titulo || "Sem título").replace(/\.$/, "")}.`];
     if (r.journal) parts.push(`${String(r.journal).replace(/\.$/, "")}.`);
     if (r.ano) parts.push(`${r.ano};`);
@@ -779,12 +735,13 @@ export function renderBibExporterTool(view) {
     st.loading = true;
     Promise.all([
       api.getRecords("producoes").catch(() => []),
-      api.getSetting("profile").catch(() => null),
-      api.getLattesProfile().catch(() => null),
-    ]).then(([prods, savedProf, xmlProf]) => {
+      // sem perfil salvo, tenta o XML do Lattes
+      api.getSetting("profile").catch(() => null)
+        .then((salvo) => (salvo?.values?.nome_citacoes || salvo?.values?.nome ? salvo.values : api.getLattesProfile().catch(() => null))),
+    ]).then(([prods, perfil]) => {
       st.producoes = Array.isArray(prods) ? prods : [];
-      const pName = savedProf?.values?.nome_citacoes || savedProf?.values?.nome || xmlProf?.nome_citacoes || xmlProf?.nome || "";
-      if (pName && !st.authorName) st.authorName = String(pName).trim();
+      const pName = perfil?.nome_citacoes || perfil?.nome || "";
+      if (pName && !st.authorName) st.authorName = String(pName).split(";")[0].trim();
       st.loading = false;
       if (view.active === "bib_exporter") renderBibExporterTool(view);
     });
@@ -817,6 +774,7 @@ export function renderBibExporterTool(view) {
     })
     .sort((a, b) => (b.ano || 0) - (a.ano || 0) || String(a.titulo || "").localeCompare(String(b.titulo || ""), "pt-BR"));
 
+  const semAutores = filtered.filter((r) => !autoresLista(r.autores).length).length;
   const opts = {
     authorName: st.authorName || "Autor",
     includeNotes: Boolean(st.includeNotes),
@@ -831,55 +789,56 @@ export function renderBibExporterTool(view) {
   }
 
   view.shell(
-    "Exportador Bibliográfico (BibTeX / RIS / ABNT / Vancouver)",
-    "Filtre suas produções por período, tipo ou Qualis e exporte referências prontas para LaTeX, Zotero, Mendeley e relatórios.",
+    "Exportar referências",
+    "",
     st.loading && !st.producoes
-      ? `<div class="tl-empty">⏳ Carregando produções...</div>`
+      ? `<div class="tl-empty">Carregando produções…</div>`
       : `
-        <div class="tl-bar" style="flex-wrap:wrap; gap:10px; align-items:flex-end;">
+        <div class="tl-bar" style="flex-wrap:wrap; gap:12px; align-items:flex-end;">
           <div class="seg tl-seg">
             <button type="button" data-bib-fmt="bibtex" class="${st.format === "bibtex" ? "on" : ""}">BibTeX (.bib)</button>
             <button type="button" data-bib-fmt="ris" class="${st.format === "ris" ? "on" : ""}">RIS (.ris)</button>
             <button type="button" data-bib-fmt="abnt" class="${st.format === "abnt" ? "on" : ""}">ABNT (NBR 6023)</button>
             <button type="button" data-bib-fmt="vancouver" class="${st.format === "vancouver" ? "on" : ""}">Vancouver</button>
           </div>
-          <div style="flex:1"></div>
-          <button type="button" class="btn btn-secondary btn-sm" id="bib-copy" ${output ? "" : "disabled"}>📋 Copiar tudo</button>
-          <button type="button" class="btn btn-primary btn-sm" id="bib-save" ${output ? "" : "disabled"}>💾 Salvar arquivo</button>
+          <div class="tl-acoes">
+            <button type="button" class="btn btn-secondary btn-sm" id="bib-copy" ${output ? "" : "disabled"}>Copiar tudo</button>
+            <button type="button" class="btn btn-primary btn-sm" id="bib-save" ${output ? "" : "disabled"}>Salvar arquivo</button>
+          </div>
         </div>
 
-        <div class="tl-bar" style="flex-wrap:wrap; gap:8px; margin-top:10px;">
-          <input type="number" id="bib-yfrom" class="form-input mono" value="${escapeHtml(String(st.yearFrom))}" placeholder="Ano de" style="width:92px; height:32px;" />
-          <input type="number" id="bib-yto" class="form-input mono" value="${escapeHtml(String(st.yearTo))}" placeholder="Ano até" style="width:92px; height:32px;" />
+        <div class="tl-bar" style="flex-wrap:wrap; gap:8px; margin-top:12px;">
+          <input type="number" id="bib-yfrom" class="form-input num" value="${escapeHtml(String(st.yearFrom))}" placeholder="Ano de" style="width:112px;" />
+          <input type="number" id="bib-yto" class="form-input num" value="${escapeHtml(String(st.yearTo))}" placeholder="Ano até" style="width:112px;" />
           <button type="button" class="btn btn-secondary btn-sm" id="bib-5y">Últimos 5 anos</button>
           <button type="button" class="btn btn-secondary btn-sm" id="bib-all-y">Todos</button>
-          <select id="bib-tipo" class="form-select" style="width:auto; min-width:170px; min-height:32px; padding-top:4px; padding-bottom:4px; line-height:1.35;">
+          <select id="bib-tipo" class="form-select" style="width:auto; min-width:170px;">
             <option value="all">Todos os tipos (${allProds.length})</option>
             ${tipos.map((t) => `<option value="${escapeHtml(t)}" ${st.tipoFilter === t ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}
           </select>
-          <select id="bib-qualis" class="form-select" style="width:auto; min-width:140px; min-height:32px; padding-top:4px; padding-bottom:4px; line-height:1.35;">
-            <option value="all" ${st.qualisFilter === "all" ? "selected" : ""}>Qualis: Todos</option>
+          <select id="bib-qualis" class="form-select" style="width:auto; min-width:140px;">
+            <option value="all" ${st.qualisFilter === "all" ? "selected" : ""}>Qualis: todos</option>
             <option value="A1_A4" ${st.qualisFilter === "A1_A4" ? "selected" : ""}>Qualis: A1–A4</option>
             ${qualisList.map((qVal) => `<option value="${escapeHtml(qVal)}" ${st.qualisFilter === qVal ? "selected" : ""}>Qualis: ${escapeHtml(qVal)}</option>`).join("")}
           </select>
-          <input type="text" id="bib-search" class="form-input" value="${escapeHtml(st.query)}" placeholder="Buscar título ou revista..." style="flex:1; min-width:160px; height:32px;" />
+          <input type="text" id="bib-search" class="form-input" value="${escapeHtml(st.query)}" placeholder="Buscar título ou revista" style="flex:1; min-width:160px;" />
         </div>
 
         <div class="tl-bar" style="flex-wrap:wrap; gap:12px; margin-top:8px; align-items:center;">
-          <div style="display:flex; align-items:center; gap:6px; flex:1; min-width:240px;">
-            <label for="bib-author" style="font-size:12.5px; font-weight:600; white-space:nowrap;">Autor principal:</label>
-            <input type="text" id="bib-author" class="form-input" value="${escapeHtml(st.authorName)}" placeholder="Nome do autor (preenchido do perfil)" style="height:30px; flex:1;" />
-          </div>
-          <label style="display:flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer;">
+          ${semAutores ? `<div style="display:flex; align-items:center; gap:8px; flex:1; min-width:240px;">
+            <label for="bib-author" style="font-size:var(--t-s); font-weight:600;">Autor para ${semAutores} sem autores:</label>
+            <input type="text" id="bib-author" class="form-input" value="${escapeHtml(st.authorName)}" placeholder="Nome do autor" style="flex:1;" />
+          </div>` : ""}
+          <label style="display:flex; align-items:center; gap:8px; font-size:var(--t-s); cursor:pointer;">
             <input type="checkbox" id="bib-only-doi" ${st.onlyDoi ? "checked" : ""} /> Apenas com DOI
           </label>
-          <label style="display:flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer;">
-            <input type="checkbox" id="bib-notes" ${st.includeNotes ? "checked" : ""} /> Incluir nota de Qualis / Citações
+          <label style="display:flex; align-items:center; gap:8px; font-size:var(--t-s); cursor:pointer;">
+            <input type="checkbox" id="bib-notes" ${st.includeNotes ? "checked" : ""} /> Incluir Qualis e citações
           </label>
-          <span style="font-size:12px; color:var(--text-secondary);"><b>${filtered.length}</b> referência(s) gerada(s)</span>
+          <span style="flex:none; font-size:var(--t-s); color:var(--text-secondary);"><b>${filtered.length}</b> ${filtered.length === 1 ? "referência" : "referências"}</span>
         </div>
 
-        <textarea id="bib-output" readonly class="form-textarea mono" style="width:100%; min-height:360px; margin-top:10px; font-size:12.5px; line-height:1.5; resize:vertical;">${escapeHtml(output || "Nenhuma produção encontrada com os filtros atuais.")}</textarea>
+        <textarea id="bib-output" readonly class="form-textarea mono" style="width:100%; min-height:360px; margin-top:12px; font-size:var(--t-s); line-height:1.5; resize:vertical;">${escapeHtml(output || "Nenhuma produção com os filtros atuais. Limpe os filtros acima.")}</textarea>
       `
   );
 
@@ -943,9 +902,9 @@ export function renderBibExporterTool(view) {
     if (!output) return;
     try {
       await navigator.clipboard.writeText(output);
-      showToast(`${filtered.length} referência(s) copiada(s)!`, "success", 3000);
+      showToast(`${filtered.length} ${filtered.length === 1 ? "referência copiada" : "referências copiadas"}.`, "success", 3000);
     } catch {
-      showToast("Erro ao copiar para a área de transferência", "error");
+      showToast("Erro ao copiar para a área de transferência.", "error");
     }
   });
 

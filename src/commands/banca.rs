@@ -70,6 +70,7 @@ pub async fn export_inscricao(
         }
         // selo por último: cobre o banco, os comprovantes, o PDF e a alocação
         res.codigo = Some(crate::banca::selar(&dest)?);
+        state.remember_saved(&dest);
         res.bytes = std::fs::metadata(&dest)
             .map(|m| m.len())
             .unwrap_or(res.bytes);
@@ -82,7 +83,7 @@ pub async fn export_inscricao(
 /// Escolhe um ou vários pacotes de inscrição (.zip).
 #[tauri::command]
 pub fn pick_pacotes() -> Vec<String> {
-    rfd::FileDialog::new()
+    crate::web::FileDialog::new()
         .set_title("Escolher pacotes de inscrição dos candidatos")
         .add_filter(
             "Pacote do Lattes Manager (*.zip, *.lattespack)",

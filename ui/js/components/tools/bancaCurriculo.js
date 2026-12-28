@@ -6,6 +6,7 @@ import { api } from "../../api.js";
 import { CATEGORY_SCHEMAS, escapeHtml, linkComprovante, showToast, temComprovante } from "../../utils.js";
 import { categoriasDe, itemKeyOf, itensUnificadosDoBarema, labelSemCodigo, matchesRule, recordHasProof } from "../../scoring.js";
 import { chaveGravar, ehArtigo, linksBusca, salvarFi } from "../../revistas.js";
+import { icone } from "../../icons.js";
 
 export const fmtPts = (n) => Number(n || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtN = (v, d) => (v == null ? "" : Number(v).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -17,7 +18,7 @@ const numBr = (v) => {
 };
 
 /** Link que comprova o registro (sem arquivo): abre no navegador. */
-const botaoLink = (rec, rotulo = "🔗") => {
+const botaoLink = (rec, rotulo = "Link") => {
   const u = linkComprovante(rec);
   return u ? `<a class="rb-link" href="${escapeHtml(u)}" title="Comprovante por link: ${escapeHtml(u)}">${rotulo}</a>` : "";
 };
@@ -41,8 +42,8 @@ export function formRevisao(c, it, barema = null) {
     <span class="bc-hint">Pelo barema: ${fmtPts(it.revisado ? it.ptsBarema : it.pts)}. Use 0 (ou Glosar) para desconsiderar o item.</span>
     <div class="bc-rev-acts">
       <button type="button" class="btn btn-primary btn-sm" data-rev-ok>Salvar</button>
-      <button type="button" class="btn btn-secondary btn-sm" data-rev-glosar title="Zerar pontuação deste item">✕ Glosar (0 pts)</button>
-      ${it.revisado || it.reclassificado ? `<button type="button" class="btn btn-secondary btn-sm" data-rev-del>↺ Voltar ao barema</button>` : ""}
+      <button type="button" class="btn btn-secondary btn-sm" data-rev-glosar title="Zerar pontuação deste item">Glosar (0 pts)</button>
+      ${it.revisado || it.reclassificado ? `<button type="button" class="btn btn-secondary btn-sm" data-rev-del>Voltar ao barema</button>` : ""}
       <button type="button" class="btn btn-secondary btn-sm" data-rev-cancel>Cancelar</button>
     </div>
   </div>`;
@@ -61,9 +62,9 @@ export function itemRevisavel(st, c, it) {
   return `<li class="${it.revisado ? "bc-li-rev" : ""}">
     <span class="muted">${it.ano || ""}</span> ${escapeHtml(it.titulo || "(sem título)")} ${ptsHtml(it)}
     ${it.note ? `<span class="bc-hint">(${escapeHtml(it.note)})</span>` : ""}
-    ${it.rec?.path ? `<button type="button" class="rb-link" data-ver="${c.id}|${escapeHtml(it.category)}|${it.rec.id}">📎 comprovante</button>` : botaoLink(it.rec || {}, "🔗 link") || `<span class="bc-err">sem comprovante</span>`}
-    ${editando ? "" : `<button type="button" class="rb-link bc-rev-btn" data-rev="${c.id}|${escapeHtml(chaveItem(it))}">✏️ ${it.revisado ? "rever nota" : "editar nota"}</button>`}
-    ${it.revisado && !editando ? `<div class="bc-rev-motivo">✏️ Revisado pela banca${it.motivo ? `: ${escapeHtml(it.motivo)}` : ""}</div>` : ""}
+    ${it.rec?.path ? `<button type="button" class="rb-link" data-ver="${c.id}|${escapeHtml(it.category)}|${it.rec.id}">comprovante</button>` : botaoLink(it.rec || {}, "link") || `<span class="bc-err">sem comprovante</span>`}
+    ${editando ? "" : `<button type="button" class="rb-link bc-rev-btn" data-rev="${c.id}|${escapeHtml(chaveItem(it))}">${it.revisado ? "rever nota" : "editar nota"}</button>`}
+    ${it.revisado && !editando ? `<div class="bc-rev-motivo">Revisado pela banca${it.motivo ? `: ${escapeHtml(it.motivo)}` : ""}</div>` : ""}
     ${editando ? formRevisao(c, it) : ""}
   </li>`;
 }
@@ -193,14 +194,14 @@ function motivoNaoPontuado(barema, proc, cat, rec) {
 }
 
 const catNome = (cat) => CATEGORY_SCHEMAS[cat]?.name || cat;
-const subtitulo = (rec) => [rec.tipo, rec.journal, rec.instituicao, rec.horas ? `${rec.horas} h` : ""].filter(Boolean).join(" · ");
+const subtitulo = (rec) => [rec.tipo, rec.journal, rec.instituicao, rec.horas ? `${rec.horas} h` : ""].filter(Boolean).join(", ");
 const textoBusca = (rec) => [rec.titulo, rec.descricao, rec.disciplina, rec.tipo, rec.journal, rec.instituicao, rec.ano].filter(Boolean).join(" ").toLowerCase();
 
 function qualisCell(rec) {
   const m = rec.metricas || {};
   const dica = [m.declarado ? `Declarado no currículo: ${m.declarado}` : "Sem Qualis no currículo", m.capes ? `Tabela oficial da CAPES: ${m.capes}` : "Fora da tabela da CAPES importada", m.qualisFonte === "banca" ? `Definido pela banca: ${m.qualis}` : ""].filter(Boolean).join("\n");
   const diff = m.capes && m.declarado && m.capes !== m.declarado;
-  return `<span class="bcw-q" title="${escapeHtml(dica)}">${m.qualis ? `<b class="bcw-qb">${escapeHtml(m.qualis)}</b>` : `<span class="muted">—</span>`}${m.qualisFonte ? `<small class="bcw-src ${m.qualisFonte}">${{ banca: "banca", capes: "CAPES", declarado: "declarado" }[m.qualisFonte]}</small>` : ""}${diff ? `<small class="bcw-diff">decl. ${escapeHtml(m.declarado)}</small>` : ""}</span>`;
+  return `<span class="bcw-q" title="${escapeHtml(dica)}">${m.qualis ? `<b class="bcw-qb">${escapeHtml(m.qualis)}</b>` : ""}${m.qualisFonte ? `<small class="bcw-src ${m.qualisFonte}">${{ banca: "banca", capes: "CAPES", declarado: "declarado" }[m.qualisFonte]}</small>` : ""}${diff ? `<small class="bcw-diff">decl. ${escapeHtml(m.declarado)}</small>` : ""}</span>`;
 }
 
 /** Linha de um artigo, com as métricas da revista. */
@@ -215,25 +216,25 @@ function linhaArtigo(st, c, it, rec, pontuado, motivo = "", barema = null) {
   return `<tr class="${it?.revisado ? "bc-li-rev" : ""}">
     <td class="num">${escapeHtml(String(rec.ano ?? ""))}</td>
     <td class="bcw-tit"><div>${escapeHtml(rec.titulo || "(sem título)")}</div>
-      <small class="muted">${escapeHtml(rec.journal || "revista não informada")}${m.issn ? ` · ISSN ${escapeHtml(m.issn)}` : ""}</small>
+      <small class="muted">${escapeHtml(rec.journal || "revista não informada")}${m.issn ? `, ISSN ${escapeHtml(m.issn)}` : ""}</small>
       ${doi ? `<div><small class="muted">DOI <button type="button" class="mt-link" data-open-url="https://doi.org/${escapeHtml(doi)}" title="Abrir o artigo pelo DOI">${escapeHtml(doi)}</button></small></div>` : ""}
-      ${it?.revisado && !editando ? `<div class="bc-rev-motivo">✏️ Revisado pela banca${it.motivo ? `: ${escapeHtml(it.motivo)}` : ""}</div>` : ""}
+      ${it?.revisado && !editando ? `<div class="bc-rev-motivo">Revisado pela banca${it.motivo ? `: ${escapeHtml(it.motivo)}` : ""}</div>` : ""}
       ${it?.note ? `<div class="bc-hint">${escapeHtml(it.note)}</div>` : ""}
       ${motivo ? `<div class="bc-hint">${escapeHtml(motivo)}</div>` : ""}</td>
     <td>${qualisCell(rec)}
       <select class="form-select bcw-qsel" data-rq="${escapeHtml(chave || "")}" ${chave ? "" : "disabled"} title="Qualis definido pela banca para esta revista (vale para todos os candidatos)">
         <option value="">auto</option>${QUALIS.map((q) => `<option ${rv.qualis === q ? "selected" : ""}>${q}</option>`).join("")}
       </select></td>
-    <td class="num">${m.percentil != null ? `<span class="cs-q ${m.percentil >= 75 ? "q1" : m.percentil >= 50 ? "q2" : m.percentil >= 25 ? "q3" : "q4"}" title="${escapeHtml(m.area || "")}">${m.percentil}</span>` : m.foraScopus ? `<small class="muted">fora do Scopus</small>` : `<span class="muted">—</span>`}</td>
-    <td class="num">${m.citescore != null ? (m.url ? `<button type="button" class="mt-link" data-open-url="${escapeHtml(m.url)}" title="Abrir a revista no Scopus">${fmtN(m.citescore, 1)}</button>` : fmtN(m.citescore, 1)) : `<span class="muted">—</span>`}</td>
-    <td class="num">${m.sjr != null ? fmtN(m.sjr, 3) : `<span class="muted">—</span>`}</td>
-    <td class="num bcw-fi"><input class="form-input" type="number" step="0.001" min="0" data-rfi="${escapeHtml(chave || "")}" value="${rv.fi ?? ""}" placeholder="${rv.oa2 != null ? fmtN(rv.oa2, 2) : "—"}" ${chave ? "" : "disabled"} title="Fator de impacto (JCR) da revista; vale para todos os candidatos${rv.oa2 != null ? `\nOpenAlex (média de citações em 2 anos): ${fmtN(rv.oa2, 3)}` : ""}"/>
+    <td class="num">${m.percentil != null ? `<span class="cs-q ${m.percentil >= 75 ? "q1" : m.percentil >= 50 ? "q2" : m.percentil >= 25 ? "q3" : "q4"}" title="${escapeHtml(m.area || "")}">${m.percentil}</span>` : m.foraScopus ? `<small class="muted">fora do Scopus</small>` : ""}</td>
+    <td class="num">${m.citescore != null ? (m.url ? `<button type="button" class="mt-link" data-open-url="${escapeHtml(m.url)}" title="Abrir a revista no Scopus">${fmtN(m.citescore, 1)}</button>` : fmtN(m.citescore, 1)) : ""}</td>
+    <td class="num">${m.sjr != null ? fmtN(m.sjr, 3) : ""}</td>
+    <td class="num bcw-fi"><input class="form-input" type="number" step="0.001" min="0" data-rfi="${escapeHtml(chave || "")}" value="${rv.fi ?? ""}" placeholder="${rv.oa2 != null ? fmtN(rv.oa2, 2) : ""}" ${chave ? "" : "disabled"} title="Fator de impacto (JCR) da revista; vale para todos os candidatos${rv.oa2 != null ? `\nOpenAlex (média de citações em 2 anos): ${fmtN(rv.oa2, 3)}` : ""}"/>
       ${m.fi != null && rv.fi == null ? `<small class="bcw-src">${escapeHtml(m.fiFonte || "")}</small>` : ""}</td>
-    <td class="num">${pontuado ? ptsHtml(it) : `<span class="muted">—</span>`}</td>
+    <td class="num">${pontuado ? ptsHtml(it) : ""}</td>
     <td class="bcw-acts">
-      ${rec.path ? `<button type="button" class="rb-link" data-ver="${c.id}|producoes|${rec.id}" title="Ver o comprovante">📎</button>` : botaoLink(rec) || `<span class="bc-err" title="Sem comprovante">✕</span>`}
-      ${pontuado && !editando ? `<button type="button" class="rb-link" data-rev="${c.id}|${escapeHtml(chaveItem(it))}" title="${it.revisado ? "Rever a nota" : "Editar a nota"}">✏️</button>` : ""}
-      <span class="bcw-busca"><button type="button" class="rb-link" title="Buscar a revista">🔎</button><span class="bcw-busca-menu">
+      ${rec.path ? `<button type="button" class="rb-link" data-ver="${c.id}|producoes|${rec.id}" title="Ver o comprovante" aria-label="Ver comprovante">${icone("clip", 16)}</button>` : botaoLink(rec) || ``}
+      ${pontuado && !editando ? `<button type="button" class="rb-link" data-rev="${c.id}|${escapeHtml(chaveItem(it))}" title="${it.revisado ? "Rever a nota" : "Editar a nota"}" aria-label="Editar nota">${icone("edit", 16)}</button>` : ""}
+      <span class="bcw-busca"><button type="button" class="rb-link" title="Buscar a revista" aria-label="Buscar revista">${icone("search", 16)}</button><span class="bcw-busca-menu">
         <button type="button" data-open-url="${escapeHtml(links.jcr)}">Fator de impacto (JCR)</button>
         <button type="button" data-open-url="${escapeHtml(links.scimago)}">SCImago (SJR, quartil)</button>
         <button type="button" data-open-url="${escapeHtml(links.sucupira)}">Qualis (Sucupira)</button>
@@ -249,13 +250,13 @@ function linhaRegistro(st, c, cat, rec, it, motivo, barema = null) {
     <td class="num">${escapeHtml(String(rec.ano ?? ""))}${rec.ano_fim && rec.ano_fim !== rec.ano ? `–${escapeHtml(String(rec.ano_fim))}` : ""}</td>
     <td class="bcw-tit"><div>${escapeHtml(rec.titulo || rec.descricao || rec.disciplina || rec.instituicao || "(sem título)")}</div>
       <small class="muted">${escapeHtml(subtitulo(rec))}</small>
-      ${it?.revisado && !editando ? `<div class="bc-rev-motivo">✏️ Revisado pela banca${it.motivo ? `: ${escapeHtml(it.motivo)}` : ""}</div>` : ""}
+      ${it?.revisado && !editando ? `<div class="bc-rev-motivo">Revisado pela banca${it.motivo ? `: ${escapeHtml(it.motivo)}` : ""}</div>` : ""}
       ${it?.note ? `<div class="bc-hint">${escapeHtml(it.note)}</div>` : ""}
       ${motivo ? `<div class="bc-hint">${escapeHtml(motivo)}</div>` : ""}</td>
-    <td class="num">${it ? `${ptsHtml(it)}${it.anos != null ? `<div class="bc-hint">${it.anos} ano(s)</div>` : ""}` : `<span class="muted">—</span>`}</td>
+    <td class="num">${it ? `${ptsHtml(it)}${it.anos != null ? `<div class="bc-hint">${it.anos} ${it.anos === 1 ? "ano" : "anos"}</div>` : ""}` : ""}</td>
     <td class="bcw-acts">
-      ${rec.path ? `<button type="button" class="rb-link" data-ver="${c.id}|${escapeHtml(cat)}|${rec.id}" title="Ver o comprovante">📎</button>` : botaoLink(rec) || `<span class="bc-err" title="Sem comprovante">✕</span>`}
-      ${it && !editando ? `<button type="button" class="rb-link" data-rev="${c.id}|${escapeHtml(chaveItem(it))}" title="${it.revisado ? "Rever a nota" : "Editar a nota"}">✏️</button>` : ""}
+      ${rec.path ? `<button type="button" class="rb-link" data-ver="${c.id}|${escapeHtml(cat)}|${rec.id}" title="Ver o comprovante" aria-label="Ver comprovante">${icone("clip", 16)}</button>` : botaoLink(rec) || ``}
+      ${it && !editando ? `<button type="button" class="rb-link" data-rev="${c.id}|${escapeHtml(chaveItem(it))}" title="${it.revisado ? "Rever a nota" : "Editar a nota"}" aria-label="Editar nota">${icone("edit", 16)}</button>` : ""}
     </td>
   </tr>${editando ? `<tr class="bcw-rev-tr"><td colspan="4">${formRevisao(c, it, barema)}</td></tr>` : ""}`;
 }
@@ -312,7 +313,7 @@ function desenhar(ctx, root) {
       navR.push(`<a href="#${anchor}" data-ancora="${anchor}"><span>${escapeHtml(r.item ? `${r.item}. ` : "")}${escapeHtml(rotulo)}</span><b>${fmtPts(r.pts)}</b></a>`);
       regrasHtml.push(`<section class="bcw-sec" id="${anchor}">
         <div class="bcw-sec-h"><b>${r.item ? `<span class="bcw-cod">${escapeHtml(r.item)}</span>` : ""}${escapeHtml(rotulo)}</b>
-          <span class="muted">${r.qtd} registro(s) × ${fmtPts(r.weight)}${r.cap != null ? ` · teto ${fmtPts(r.cap)}` : ""}</span><b class="bcw-pts">${fmtPts(r.pts)}</b></div>
+          <span class="muted">${r.qtd} ${r.qtd === 1 ? "registro" : "registros"} × ${fmtPts(r.weight)}${r.cap != null ? `, teto ${fmtPts(r.cap)}` : ""}</span><b class="bcw-pts">${fmtPts(r.pts)}</b></div>
         <div class="tl-table"><table class="data-table bcw-table ${artigos ? "bcw-art" : ""}"><thead>${artigos ? cabArtigos : cabRegistros}</thead><tbody>
           ${its.map((it) => (artigos ? linhaArtigo(st, c, it, it.rec, true, "", barema) : linhaRegistro(st, c, it.category, it.rec, it, "", barema))).join("")}
         </tbody></table></div>
@@ -335,14 +336,14 @@ function desenhar(ctx, root) {
       const anchor = `bcw-n-${cat.replace(/[^A-Za-z0-9_-]/g, "_")}`;
       naoNav.push(`<a href="#${anchor}" data-ancora="${anchor}"><span>${escapeHtml(catNome(cat))}</span><small>${resto.length}</small></a>`);
       naoHtml.push(`<details class="bcw-sec bcw-nao" id="${anchor}" ${st.cvAbertos?.has(cat) ? "open" : ""} data-nao="${escapeHtml(cat)}">
-        <summary class="bcw-sec-h"><b>${escapeHtml(catNome(cat))}</b><span class="muted">${resto.length} registro(s) não pontuado(s)</span></summary>
+        <summary class="bcw-sec-h"><b>${escapeHtml(catNome(cat))}</b><span class="muted">${resto.length} ${resto.length === 1 ? "registro não pontuado" : "registros não pontuados"}</span></summary>
         <div class="tl-table"><table class="data-table bcw-table"><thead>${cat === "producoes" ? cabArtigos : cabRegistros}</thead><tbody>
           ${resto
             .map((rec) =>
               cat === "producoes" && ehArtigo(rec)
                 ? linhaArtigo(st, c, null, rec, false, motivoNaoPontuado(barema, proc, cat, rec))
                 : cat === "producoes"
-                  ? `<tr><td class="num">${escapeHtml(String(rec.ano ?? ""))}</td><td class="bcw-tit" colspan="6"><div>${escapeHtml(rec.titulo || "(sem título)")}</div><small class="muted">${escapeHtml(subtitulo(rec))}</small><div class="bc-hint">${escapeHtml(motivoNaoPontuado(barema, proc, cat, rec))}</div></td><td class="num"><span class="muted">—</span></td><td class="bcw-acts">${rec.path ? `<button type="button" class="rb-link" data-ver="${c.id}|${escapeHtml(cat)}|${rec.id}">📎</button>` : `<span class="bc-err">✕</span>`}</td></tr>`
+                  ? `<tr><td class="num">${escapeHtml(String(rec.ano ?? ""))}</td><td class="bcw-tit" colspan="6"><div>${escapeHtml(rec.titulo || "(sem título)")}</div><small class="muted">${escapeHtml(subtitulo(rec))}</small><div class="bc-hint">${escapeHtml(motivoNaoPontuado(barema, proc, cat, rec))}</div></td><td class="num"></td><td class="bcw-acts">${rec.path ? `<button type="button" class="rb-link" data-ver="${c.id}|${escapeHtml(cat)}|${rec.id}" aria-label="Ver comprovante">${icone("clip", 16)}</button>` : ``}</td></tr>`
                   : linhaRegistro(st, c, cat, rec, null, motivoNaoPontuado(barema, proc, cat, rec))
             )
             .join("")}
@@ -358,25 +359,25 @@ function desenhar(ctx, root) {
   root.innerHTML = `<div class="bcw-bg" data-cv-fechar></div>
   <section class="bcw" role="dialog" aria-label="Currículo de ${escapeHtml(c.nome)}">
     <header class="bcw-head">
-      <div class="bcw-title"><b>🔍 ${escapeHtml(c.nome)}</b><small class="muted">${escapeHtml(c.arquivo || "")} · ${c.registros} registros · ${c.arquivos} comprovantes · barema ${escapeHtml(barema?.name || "—")}</small></div>
-      <div class="bcw-total"><span>Pontuação</span><b>${c.ausente ? "ausente" : fmtPts(total)}</b>${l.revisados?.length ? `<small>${l.revisados.length} nota(s) revisada(s)</small>` : ""}</div>
-      ${c.pdf ? `<button type="button" class="btn btn-secondary btn-sm" data-cv-pdf>📄 PDF do currículo</button>` : ""}
+      <div class="bcw-title"><b>${escapeHtml(c.nome)}</b><small class="muted">${[c.arquivo ? escapeHtml(c.arquivo) : "", `${c.registros} registros`, `${c.arquivos} comprovantes`, barema?.name ? `barema ${escapeHtml(barema.name)}` : ""].filter(Boolean).join(", ")}</small></div>
+      <div class="bcw-total"><span>Pontuação</span><b>${c.ausente ? "ausente" : fmtPts(total)}</b>${l.revisados?.length ? `<small>${l.revisados.length} ${l.revisados.length === 1 ? "nota revisada" : "notas revisadas"}</small>` : ""}</div>
+      ${c.pdf ? `<button type="button" class="btn btn-secondary btn-sm" data-cv-pdf>PDF do currículo</button>` : ""}
       <button type="button" class="btn-close-modal" data-cv-fechar aria-label="Fechar">&times;</button>
     </header>
     <div class="bcw-tools">
-      <input class="form-input bcw-search" type="search" placeholder="Buscar nos registros…" value="${escapeHtml(cv.q)}" data-cv-q/>
+      <input class="form-input bcw-search" type="search" placeholder="Buscar nos registros" value="${escapeHtml(cv.q)}" data-cv-q/>
       <div class="seg">${[["todos", "Todos"], ["pontuados", "Pontuados"], ["nao", "Não pontuados"], ["revisados", "Revisados"], ["sem", "Sem comprovante"]].map(([k, t]) => `<button type="button" data-cv-f="${k}" class="${cv.filtro === k ? "on" : ""}">${t}</button>`).join("")}</div>
     </div>
     ${nArt ? `<div class="bcw-met">
-      <b>📰 Revistas dos ${nArt} artigo(s)</b>
-      <button type="button" class="btn btn-secondary btn-sm" data-cv="scopus" ${st.buscandoMet ? "disabled" : ""} title="Consulta no Scopus o CiteScore, o percentil e o SJR das revistas ainda não consultadas (precisa da chave da Elsevier, em Ferramentas › CiteScore)">${st.buscandoMet === "scopus" ? "Consultando o Scopus…" : `📈 Buscar CiteScore / percentil${semMet ? ` (${semMet})` : ""}`}</button>
-      <button type="button" class="btn btn-secondary btn-sm" data-cv="openalex" ${st.buscandoMet ? "disabled" : ""} title="Busca na OpenAlex (aberta) a média de citações em 2 anos das revistas: a mesma conta do fator de impacto do JCR, sobre outra base. Serve de referência.">${st.buscandoMet === "openalex" ? "Consultando a OpenAlex…" : "📊 FI de referência (OpenAlex)"}</button>
+      <b>Revistas dos ${nArt} ${nArt === 1 ? "artigo" : "artigos"}</b>
+      <button type="button" class="btn btn-secondary btn-sm" data-cv="scopus" ${st.buscandoMet ? "disabled" : ""} title="Consulta no Scopus o CiteScore, o percentil e o SJR das revistas ainda não consultadas (precisa da chave da Elsevier, em Ferramentas › CiteScore e percentil)">${st.buscandoMet === "scopus" ? "Consultando o Scopus…" : `Buscar CiteScore e percentil${semMet ? ` (${semMet})` : ""}`}</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-cv="openalex" ${st.buscandoMet ? "disabled" : ""} title="Busca na OpenAlex a média de citações em 2 anos das revistas como referência de fator de impacto">${st.buscandoMet === "openalex" ? "Consultando a OpenAlex…" : "FI de referência (OpenAlex)"}</button>
       <label class="rb-switch"><input type="checkbox" data-cv-fioa ${proc.fiOpenAlex ? "checked" : ""}/><i></i><span>Sem FI informado, usar o da OpenAlex</span></label>
       <label class="bcw-qf">Qualis usado <select class="form-select" data-cv-qf>
         <option value="oficial" ${proc.qualisFonte !== "declarado" ? "selected" : ""}>tabela oficial da CAPES (ou o declarado)</option>
         <option value="declarado" ${proc.qualisFonte === "declarado" ? "selected" : ""}>declarado pelo candidato</option>
       </select></label>
-      <small class="bc-hint">O FI (JCR) e o Qualis definidos aqui valem para a revista em todos os candidatos e entram nos itens do barema que filtram por eles. 🔎 em cada artigo busca a revista no JCR, no SCImago e no Sucupira.</small>
+      <small class="bc-hint">FI (JCR) e Qualis definidos aqui valem para todos os candidatos. A lupa em cada artigo busca a revista no JCR, SCImago e Sucupira.</small>
     </div>` : ""}
     <div class="bcw-body">
       <nav class="bcw-nav">
@@ -384,16 +385,16 @@ function desenhar(ctx, root) {
         <div class="bcw-cand">
           <label class="rb-switch"><input type="checkbox" data-crev ${c.revisado && !c.ausente ? "checked" : ""}/><i></i><span><b>Currículo revisado</b> pela banca${c.revisado && c.revisadoEm ? ` <small class="muted">(${escapeHtml(c.revisadoEm.split("-").reverse().join("/"))})</small>` : ""}</span></label>
           <label class="rb-switch"><input type="checkbox" data-aus="${c.id}" ${c.ausente ? "checked" : ""}/><i></i><span>Ausente / desclassificado</span></label>
-          <small class="bc-hint">A ata só é emitida quando todos os candidatos estão com o currículo revisado ou ausentes.</small>
+          <small class="bc-hint">A ata só é emitida quando todos os candidatos estão revisados ou ausentes.</small>
           <label class="rb-field"><span>Nome do candidato</span><input class="form-input" data-cnome="${c.id}" value="${escapeHtml(c.nome)}"/></label>
           <label class="rb-field"><span>Observação da banca (vai para a ata)</span><textarea class="form-textarea" rows="3" data-cobs="${c.id}">${escapeHtml(c.obs || "")}</textarea></label>
-          <small class="bc-hint">Pacote gerado em ${escapeHtml(c.criado || "—")} (versão ${escapeHtml(c.versao || "—")}).</small>
-          <button type="button" class="btn btn-secondary btn-sm" data-rm="${c.id}">🗑️ Remover do processo</button>
+          ${c.criado || c.versao ? `<small class="bc-hint">Pacote gerado${c.criado ? ` em ${escapeHtml(c.criado)}` : ""}${c.versao ? ` (versão ${escapeHtml(c.versao)})` : ""}.</small>` : ""}
+          <button type="button" class="btn btn-secondary btn-sm" data-rm="${c.id}">Remover do processo</button>
         </div>
       </nav>
       <main class="bcw-main">
-        ${!barema ? `<div class="bc-warn">⚠️ Escolha o barema na aba Processo.</div>` : ""}
-        ${l.carregando ? `<div class="loading-state" style="display:flex;padding:40px 0"><div class="spinner"></div></div>` : ""}
+        ${!barema ? `<div class="bc-warn">Escolha o barema na aba Processo.</div>` : ""}
+        ${l.carregando ? `<div class="loading-state" style="display:flex;padding:48px 0"><div class="spinner"></div></div>` : ""}
         ${secoes.join("")}
         ${naoHtml.length ? `<h4 class="bc-h bcw-nao-h">Registros não pontuados neste barema</h4>${naoHtml.join("")}` : ""}
         ${!secoes.length && !naoHtml.length && !l.carregando ? `<p class="muted">Nenhum registro com esse filtro.</p>` : ""}
@@ -490,7 +491,7 @@ function ligar(ctx, root, c) {
     redesenhar();
     try {
       const r = await api.bancaCitescoreFetch(proc.id, [c.id]);
-      showToast(r.erro ? `Consulta interrompida: ${r.erro}` : `${r.consultadas} revista(s) consultada(s): ${r.encontradas} no Scopus, ${r.nao_encontradas} fora.${r.sem_percentil ? " A chave não dá acesso ao percentil." : ""}`, r.erro ? "error" : "success", 8000);
+      showToast(r.erro ? `Consulta interrompida: ${r.erro}` : `${r.consultadas} ${r.consultadas === 1 ? "revista consultada" : "revistas consultadas"}: ${r.encontradas} no Scopus, ${r.nao_encontradas} fora.${r.sem_percentil ? " A chave não dá acesso ao percentil." : ""}`, r.erro ? "error" : "success", 8000);
       await ctx.recarregarMetricas();
     } catch (e) {
       showToast(`Erro ao consultar o Scopus: ${e}`, "error", 8000);
@@ -519,7 +520,7 @@ function ligar(ctx, root, c) {
         n++;
       }
       await salvarFi(st.fi);
-      showToast(`${n} de ${porIssn.size} revista(s) encontradas na OpenAlex.`, "success");
+      showToast(`${n} de ${porIssn.size} ${porIssn.size === 1 ? "revista encontrada" : "revistas encontradas"} na OpenAlex.`, "success");
     } catch (e) {
       showToast(`Erro ao consultar a OpenAlex: ${e}`, "error");
     } finally {

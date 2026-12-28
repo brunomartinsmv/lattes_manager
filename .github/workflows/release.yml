@@ -41,6 +41,15 @@ jobs:
             exit 1
           fi
 
+      # A descrição da release é a seção da versão no CHANGELOG.md.
+      - name: Notas da versão
+        id: notas
+        shell: bash
+        run: |
+          VERSION=$(jq -r .version tauri.conf.json)
+          NOTAS=$(bash scripts/notas-release.sh "$VERSION")
+          { echo "texto<<FIM_DAS_NOTAS"; echo "$NOTAS"; echo "FIM_DAS_NOTAS"; } >> "$GITHUB_OUTPUT"
+
       - name: Dependências do Linux
         if: matrix.platform == 'ubuntu-22.04'
         run: |
@@ -74,7 +83,7 @@ jobs:
           tauriScript: tauri
           tagName: v__VERSION__
           releaseName: "Lattes Manager v__VERSION__"
-          releaseBody: "Instaladores para Windows (.exe), macOS (.dmg universal) e Linux (.deb, .rpm, .AppImage)."
+          releaseBody: ${{ steps.notas.outputs.texto }}
           releaseDraft: true
           args: ${{ matrix.args }}
 

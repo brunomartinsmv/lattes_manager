@@ -122,6 +122,9 @@ pub mod linux {
 
 /// Abre um arquivo, pasta ou endereço web no programa padrão do sistema.
 pub fn abrir(alvo: &std::ffi::OsStr) -> Result<(), String> {
+    if let Some(r) = crate::web::abrir(alvo) {
+        return r;
+    }
     #[cfg(all(unix, not(target_os = "macos")))]
     return linux::abrir(alvo);
     #[cfg(not(all(unix, not(target_os = "macos"))))]
@@ -139,6 +142,9 @@ pub fn open_path(full_path: &Path) -> Result<(), String> {
 pub fn reveal_in_explorer(full_path: &Path) -> Result<(), String> {
     if !full_path.exists() {
         return Err(format!("Path '{}' does not exist", full_path.display()));
+    }
+    if let Some(r) = crate::web::abrir(full_path.as_os_str()) {
+        return r;
     }
 
     #[cfg(any(windows, target_os = "macos"))]
