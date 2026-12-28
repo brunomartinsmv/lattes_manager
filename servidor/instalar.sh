@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 base="$HOME/.local/share/lattes-manager"
 conf="$HOME/.config/lattes-manager/servidor.env"
+nuvem="$HOME/.config/lattes-manager/nuvem.env"
 app_conf="$HOME/.config/com.ufsc.lattes/config.json"
 
 flock "$HOME/.cache/comando-pesado.lock" nice -n 10 cargo build --release
@@ -27,5 +28,15 @@ install -m 755 target/release/lattes-app "$HOME/.local/bin/lattes-manager"
 install -m 755 servidor/lattes-sync "$HOME/.local/bin/lattes-sync"
 install -m 644 servidor/*.service servidor/*.timer "$HOME/.config/systemd/user/"
 systemctl --user daemon-reload
-systemctl --user enable lattes-manager.service lattes-sync.timer
-systemctl --user restart lattes-manager.service lattes-sync.timer
+systemctl --user enable lattes-manager.service
+systemctl --user restart lattes-manager.service
+
+# A cópia para a nuvem só liga quando a pessoa cria o nuvem.env.
+if [[ -f "$nuvem" ]]; then
+  systemctl --user enable lattes-sync.timer
+  systemctl --user restart lattes-sync.timer
+  echo "Cópia para a nuvem ligada, com os destinos de $nuvem"
+else
+  systemctl --user disable --now lattes-sync.timer
+  echo "Cópia para a nuvem desligada. Para ligar, veja servidor/nuvem.env.exemplo"
+fi

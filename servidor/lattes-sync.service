@@ -1,9 +1,10 @@
 [Unit]
-Description=Lattes Manager, entrada do Drive e cópia para Google Drive e OneDrive
+Description=Lattes Manager, entrada e cópia na nuvem
 After=network-online.target
 
 [Service]
 Type=oneshot
+EnvironmentFile=-%h/.config/lattes-manager/nuvem.env
 ExecStart=%h/.local/bin/lattes-sync
 Nice=10
 IOSchedulingClass=idle

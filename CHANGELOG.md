@@ -9,7 +9,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 ### Adicionado
 
 - Modo servidor: o app roda em uma máquina e abre no navegador das outras pela rede privada do Tailscale, só para o dono.
-- Cópia automática para o Google Drive e o OneDrive, e pasta de entrada para arquivos enviados pelo Drive.
+- Cópia para a nuvem com o `rclone`, e pasta de entrada para arquivos enviados por ela. Vem desligada; os destinos ficam em `nuvem.env`.
 - Pendências em fila: um registro por vez, com arrastar e soltar do PDF.
 - Barra inferior e telas próprias para celular.
 - Endereço próprio para cada tela. Voltar e recarregar mantêm o lugar.

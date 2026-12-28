@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Traz a Entrada do Google Drive e envia uma cópia do Lattes Manager ao Drive e ao OneDrive.
+"""Traz a Entrada da nuvem e envia uma cópia do Lattes Manager aos destinos configurados.
+
+Desligado por padrão. Os destinos ficam em ~/.config/lattes-manager/nuvem.env, que o serviço
+carrega; o modelo é servidor/nuvem.env.exemplo. Sem destinos, nada é enviado.
 
 A cópia vai só do servidor para a nuvem. O banco SQLite aberto não é sincronizado: vai um
 snapshot consistente. O que some ou muda localmente fica em Versoes/<dia> no remoto.
@@ -21,8 +24,8 @@ BASE = Path.home() / ".local/share/lattes-manager"
 DADOS = BASE / "dados"
 ENTRADA = BASE / "entrada"
 ESTADO = Path.home() / ".local/state/lattes-manager"
-DRIVE = "gdrive:LattesManager"
-DESTINOS = {"gdrive": DRIVE, "onedrive": "onedrive:ideapad-backups/lattes-manager"}
+DESTINOS = [d.strip().rstrip("/") for d in os.environ.get("LATTES_NUVEM_DESTINOS", "").split(";") if d.strip()]
+ENTRADA_REMOTA = os.environ.get("LATTES_NUVEM_ENTRADA", "").strip()
 RCLONE = shutil.which("rclone", path=f"{Path.home()}/.local/bin:/usr/bin") or "rclone"
 VIVOS = ("lattes.db", "lattes.db-wal", "lattes.db-shm", "lattes.db-journal")
 
@@ -65,6 +68,9 @@ def enviar(remoto: str, snap: Path) -> None:
 
 
 def main() -> int:
+    if not DESTINOS and not ENTRADA_REMOTA:
+        print("cópia para a nuvem desligada: nenhum destino em nuvem.env")
+        return 0
     ESTADO.mkdir(parents=True, exist_ok=True)
     trava = open(ESTADO / "trava", "w")
     try:
@@ -72,29 +78,32 @@ def main() -> int:
     except BlockingIOError:
         return 0
     erros = []
-    ENTRADA.mkdir(parents=True, exist_ok=True)
-    try:
-        rclone("mkdir", f"{DRIVE}/Entrada")
-        rclone("copy", f"{DRIVE}/Entrada", str(ENTRADA), "--drive-export-formats", "pdf")
-    except Exception as e:
-        erros.append(f"entrada: {e}")
+    if ENTRADA_REMOTA:
+        ENTRADA.mkdir(parents=True, exist_ok=True)
+        try:
+            rclone("mkdir", ENTRADA_REMOTA)
+            rclone("copy", ENTRADA_REMOTA, str(ENTRADA), "--drive-export-formats", "pdf")
+        except Exception as e:
+            erros.append(f"entrada: {e}")
 
-    if not (DADOS / "lattes.db").is_file():
+    if not DESTINOS:
+        pass
+    elif not (DADOS / "lattes.db").is_file():
         erros.append("banco não encontrado; nada foi enviado")
     else:
         atual = impressao()
         snap = None
-        for nome, remoto in DESTINOS.items():
-            marca = ESTADO / f"enviado-{nome}"
+        for remoto in DESTINOS:
+            marca = ESTADO / f"enviado-{hashlib.sha256(remoto.encode()).hexdigest()[:12]}"
             if marca.is_file() and marca.read_text() == atual:
                 continue
             try:
                 snap = snap or snapshot()
                 enviar(remoto, snap)
                 marca.write_text(atual)
-                print(f"{nome}: cópia atualizada")
+                print(f"{remoto}: cópia atualizada")
             except Exception as e:
-                erros.append(f"{nome}: {e}")
+                erros.append(f"{remoto}: {e}")
     for e in erros:
         print(e, file=sys.stderr)
     return 1 if erros else 0

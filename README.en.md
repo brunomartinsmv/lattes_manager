@@ -33,15 +33,21 @@ tailscale serve --bg --https=8452 http://127.0.0.1:8792
 
 The server listens on `127.0.0.1` only and accepts only the Tailscale login of whoever installed it. Data is stored in `~/.local/share/lattes-manager/dados`.
 
-**Cloud copy.** The script also enables `lattes-sync.timer`, which uses `rclone` to copy the database and documents to the `gdrive:` and `onedrive:` remotes set in [servidor/lattes-sync](servidor/lattes-sync). To turn it off:
+### Cloud copy (optional)
+
+It is off by default. When enabled, `rclone` copies the database and documents to the remotes you choose, every 15 minutes. Set up your remote with `rclone config` first, then:
 
 ```sh
-systemctl --user disable --now lattes-sync.timer
+cp servidor/nuvem.env.exemplo ~/.config/lattes-manager/nuvem.env
+nano ~/.config/lattes-manager/nuvem.env    # set your remotes
+bash servidor/instalar.sh
 ```
+
+To turn it off, delete `nuvem.env` and run `instalar.sh` again.
 
 ## Privacy
 
-The app does not send your CV or documents to the original project or to me. It goes online when you use a lookup (Crossref, OpenAlex, ORCID, Google Scholar, Scopus or a publisher's site) and when the cloud copy is enabled.
+The app does not send your CV or documents to the original project or to me. It goes online when you use a lookup (Crossref, OpenAlex, ORCID, Google Scholar, Scopus or a publisher's site) and when you enable the cloud copy, which is off by default.
 
 ## Credits and license
 

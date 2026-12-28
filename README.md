@@ -81,11 +81,17 @@ tailscale serve --bg --https=8452 http://127.0.0.1:8792
 
 O endereço é `https://<máquina>.<tailnet>.ts.net:8452`. O servidor só aceita o login do Tailscale de quem instalou. Os dados ficam em `~/.local/share/lattes-manager/dados`.
 
-**Atenção à cópia para a nuvem.** O script também liga o `lattes-sync.timer`, que usa o `rclone` para copiar o banco e os comprovantes para os destinos `gdrive:` e `onedrive:`. Esses nomes estão no arquivo [servidor/lattes-sync](servidor/lattes-sync), ajustado para o meu uso. Se você não quer essa cópia, desligue logo depois de instalar:
+### Cópia para a nuvem (opcional)
+
+Vem desligada. Quando ligada, o `rclone` copia o banco e os comprovantes para as pastas que você escolher, a cada 15 minutos. Configure antes o seu destino com `rclone config`, depois:
 
 ```sh
-systemctl --user disable --now lattes-sync.timer
+cp servidor/nuvem.env.exemplo ~/.config/lattes-manager/nuvem.env
+nano ~/.config/lattes-manager/nuvem.env    # ponha os seus destinos
+bash servidor/instalar.sh
 ```
+
+Para desligar, apague o `nuvem.env` e rode o `instalar.sh` de novo.
 
 ## Desenvolver
 
@@ -103,7 +109,7 @@ Este fork não publica instaladores. No dia a dia eu uso só o modo servidor, en
 O app não envia o currículo nem os comprovantes ao projeto original nem a mim. Ele acessa a internet nestes casos:
 
 - Quando você usa uma busca: Crossref, OpenAlex, ORCID, Google Scholar, Scopus ou o site da editora de um artigo. A busca envia o que for preciso para a consulta, como o DOI, o título ou o seu identificador.
-- Quando a cópia para a nuvem está ligada e o `rclone` está configurado com a sua conta.
+- Quando você liga a cópia para a nuvem, que vem desligada.
 
 ## Autoria e licença
 
