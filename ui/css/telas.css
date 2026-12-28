@@ -1,7 +1,7 @@
 /* Home, ferramentas, pendências, sobre e indicadores. */
 .hm-wrap,
 .tl-wrap,
-.ab-wrap { width: 100%; max-width: 1500px; display: grid; gap: 16px; padding-bottom: 16px; }
+.ab-wrap { width: 100%; max-width: 1500px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding-bottom: 16px; }
 .hm-painel,
 .tl-sections,
 .tl-body { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-content: start; }

@@ -41,6 +41,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Corrigido
 
+- A tela Ferramentas não passa mais da borda direita em janelas de 1280 px.
 - O servidor recusa registro que só traz campos que a categoria não tem. Antes gravava um registro vazio.
 - Padronizar textos mantém a maiúscula de estados, cidades, países e nomes como Tesla e Penman, e não mexe mais no trecho que já estava certo.
 - Exportar referências usa todos os autores de cada produção, na ordem da publicação. Antes saía só o dono do currículo, com o nome repetido.
