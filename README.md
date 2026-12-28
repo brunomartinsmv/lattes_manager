@@ -1,88 +1,112 @@
-# Lattes Manager
+# Lattes Manager, com interface redesenhada
 
-🇧🇷 Português · [🇬🇧 English](README.en.md)
+Português · [English](README.en.md)
 
-Aplicativo de desktop para organizar o Currículo Lattes e os comprovantes de cada item. Roda local e offline (os dados ficam numa pasta sua, num banco SQLite), com versões para Windows, macOS e Linux.
+Organiza o Currículo Lattes e os comprovantes de cada item. Os dados ficam em uma pasta sua, em um banco SQLite.
 
-## O que faz
+Este repositório é um fork do [Lattes Manager](https://github.com/NEPEM-UFSC/lattes_manager), criado pelo Prof. Dr. Tiago Olivoto (LEMGAD/NEPEM/UFSC). Ele parte da versão 1.5.0 e muda a interface e a forma de rodar o app. Não é a versão oficial. Para instalar o app no Windows, no macOS ou no Linux, use os [instaladores do projeto original](https://github.com/NEPEM-UFSC/lattes_manager/releases).
+
+![Tela inicial com o total de registros, os itens sem comprovante e os comprovantes por categoria](docs/imagens/inicio.webp)
+
+Todas as imagens usam dados fictícios.
+
+## O que muda em relação ao original
+
+- A interface foi redesenhada para computador, tablet e celular, com tema claro e escuro.
+- As pendências viraram uma fila: um registro por vez, e você solta o PDF na tela.
+- O app também roda como servidor em um computador Linux, e você o abre no navegador dos seus outros aparelhos pelo Tailscale.
+- O cadastro de usuário, o envio de dados de uso e a atualização automática foram removidos.
+- As referências exportadas trazem todos os autores de cada produção.
+
+A lista completa está no [CHANGELOG](CHANGELOG.md).
+
+## Telas
+
+### Produções
+
+![Lista de produções com ano, tipo, título, periódico, Qualis, citações e comprovante](docs/imagens/producoes.webp)
+
+### Pendências
+
+![Fila de pendências com a área para soltar o PDF do registro atual](docs/imagens/pendencias.webp)
+
+### Indicadores
+
+![Indicadores com registros por ano e por categoria](docs/imagens/indicadores.webp)
+
+### Gerar comprovantes
+
+O app junta os comprovantes escolhidos em um PDF, com capa e sumário. Há seis designs.
+
+![Janela para gerar o PDF, com as miniaturas dos seis designs](docs/imagens/gerar-comprovantes.webp)
+
+### Tema escuro
+
+![Tela inicial no tema escuro](docs/imagens/inicio-escuro.webp)
+
+### Celular
+
+<img src="docs/imagens/celular.webp" width="560" alt="Tela inicial e lista de produções no celular">
+
+## O que o app faz
 
 - Importa o XML do Currículo Lattes e mostra o que é novo antes de gravar.
-- Cadastra produções por DOI ou PDF, com metadados da Crossref/OpenAlex e sugestão de Qualis.
-- Vincula, renomeia e confere os comprovantes (arquivos ausentes, órfãos e duplicados).
-- Classifica documentos novos (PDF ou imagem, com OCR) na categoria certa.
-- Gera um relatório único em PDF com os comprovantes, além de indicadores e exportação para Excel.
-- Faz backup completo (banco e comprovantes) e restauração.
-- Cadastro simples de usuário (nome, e-mail, categoria, instituição e cidade), para o projeto saber quem usa o app.
-- Avisa quando há versão nova e se atualiza sozinho (Windows, macOS e Linux AppImage).
+- Cadastra produções por DOI ou PDF, com metadados da Crossref e do OpenAlex.
+- Vincula, renomeia e confere os comprovantes: arquivos ausentes, sem registro e duplicados.
+- Sugere a categoria de documentos novos, com OCR para imagens.
+- Simula a pontuação do currículo em baremas de concurso e progressão.
+- Exporta para Excel, para o Importar do Lattes (XML) e em BibTeX, RIS, ABNT e Vancouver.
+- Faz backup do banco e dos comprovantes, e restaura.
 
-## Download
+## Rodar como servidor
 
-Os instaladores estão em [Releases](https://github.com/NEPEM-UFSC/lattes_manager/releases):
+Uso este modo em um computador Ubuntu. Ele precisa de:
 
-| Sistema | Arquivo |
-|---|---|
-| Windows | `.exe` |
-| macOS (Intel e Apple Silicon) | `.dmg` |
-| Linux | `.deb`, `.rpm` ou `.AppImage` |
-
-**Assinatura de código:** os instaladores do Windows são assinados gratuitamente pela [SignPath Foundation](https://signpath.org), com serviço da [SignPath.io](https://about.signpath.io) (veja a [política de assinatura](#política-de-assinatura-de-código)). Os instaladores do macOS ainda não são assinados: abra o app pela primeira vez com clique direito › "Abrir".
-
-### Conferir um download
-
-Cada release traz o arquivo `SHA256SUMS.txt` e um atestado de origem do GitHub, que comprovam que o instalador foi gerado por este repositório e não foi alterado:
+- [Rust](https://rustup.rs) estável
+- as bibliotecas do WebKitGTK listadas em [ci.yml](.github/workflows/ci.yml)
+- `xvfb`, `python3` e systemd
+- [Tailscale](https://tailscale.com) conectado
 
 ```sh
-sha256sum -c SHA256SUMS.txt --ignore-missing                              # integridade (Linux/macOS)
-gh attestation verify <instalador> --repo NEPEM-UFSC/lattes_manager      # origem (GitHub CLI)
+git clone https://github.com/brunomartinsmv/lattes_manager.git
+cd lattes_manager
+bash servidor/instalar.sh
 ```
 
-No Windows, `Get-FileHash <instalador>` mostra a soma para comparar com o `SHA256SUMS.txt`.
-
-## Compilar
-
-Requisitos: [Rust](https://rustup.rs) estável e o Tauri CLI 2 (`cargo install tauri-cli --version "^2"` ou `npm install -g @tauri-apps/cli`). No Linux, instale também as dependências do WebKitGTK listadas em [.github/workflows/ci.yml](.github/workflows/ci.yml).
+O script compila o app e cria o serviço `lattes-manager`, que só escuta em `http://127.0.0.1:8792`. Para abrir nos seus outros aparelhos:
 
 ```sh
-cargo tauri dev                 # abre o app em modo de desenvolvimento
+tailscale serve --bg --https=8452 http://127.0.0.1:8792
+```
+
+O endereço é `https://<máquina>.<tailnet>.ts.net:8452`. O servidor só aceita o login do Tailscale de quem instalou. Os dados ficam em `~/.local/share/lattes-manager/dados`.
+
+**Atenção à cópia para a nuvem.** O script também liga o `lattes-sync.timer`, que usa o `rclone` para copiar o banco e os comprovantes para os destinos `gdrive:` e `onedrive:`. Esses nomes estão no arquivo [servidor/lattes-sync](servidor/lattes-sync), ajustado para o meu uso. Se você não quer essa cópia, desligue logo depois de instalar:
+
+```sh
+systemctl --user disable --now lattes-sync.timer
+```
+
+## Desenvolver
+
+```sh
 cargo test --all-targets        # testes
-cargo tauri build               # instaladores em target/release/bundle/
+cargo tauri dev                 # janela do app, com o Tauri CLI 2
 ```
 
-No Windows, `powershell -ExecutionPolicy Bypass -File scripts\instalador-local.ps1` gera o instalador e o copia para `instaladores/`.
+A interface fica em `ui/` (HTML, CSS e JavaScript, sem bundler) e o backend em `src/` (Rust). As regras visuais estão em [AGENTS.md](AGENTS.md), e as decisões do redesenho em [docs/redesenho](docs/redesenho/README.md).
 
-A interface fica em `ui/` (HTML, CSS e JavaScript, sem bundler). O backend fica em `src/` (Rust).
+Este fork não publica instaladores. No dia a dia eu uso só o modo servidor, então a janela de desktop recebeu menos teste.
 
-## Publicar uma versão
+## Privacidade
 
-1. Registre as mudanças na seção `## [Não publicado]` do [CHANGELOG.md](CHANGELOG.md), no formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) (Adicionado, Modificado, Removido, Corrigido, Segurança), e faça o commit.
-2. Rode `.\update_app v1.3.0` na pasta do projeto (Windows). O script [scripts/release.ps1](scripts/release.ps1) confere o repositório, atualiza a versão em `tauri.conf.json`, `Cargo.toml`, `Cargo.lock` e no CHANGELOG, roda os testes, faz o commit, cria a tag e envia tudo. Opções: `-DryRun` (só mostra o que faria), `-SkipTests` e `-Force` (recria uma tag que ainda não virou release).
-3. O workflow "Instaladores" monta um rascunho de Release com os arquivos dos três sistemas; o instalador do Windows é enviado ao SignPath para assinatura. A descrição sai da seção da versão no CHANGELOG. Confira o rascunho e clique em "Publish release".
+O app não envia o currículo nem os comprovantes ao projeto original nem a mim. Ele acessa a internet nestes casos:
 
-## Política de assinatura de código
+- Quando você usa uma busca: Crossref, OpenAlex, ORCID, Google Scholar, Scopus ou o site da editora de um artigo. A busca envia o que for preciso para a consulta, como o DOI, o título ou o seu identificador.
+- Quando a cópia para a nuvem está ligada e o `rclone` está configurado com a sua conta.
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+## Autoria e licença
 
-Assinatura de código gratuita fornecida pela SignPath.io, com certificado da SignPath Foundation. Os instaladores do Windows são compilados a partir deste repositório público pelo workflow "Instaladores" do GitHub Actions, e só esses arquivos são enviados para assinatura.
+O Lattes Manager é do Prof. Dr. Tiago Olivoto, LEMGAD/NEPEM/UFSC. O redesenho e o modo servidor são de [Bruno Martins](https://github.com/brunomartinsmv).
 
-- Autores (committers) e revisores: [membros da organização NEPEM-UFSC](https://github.com/orgs/NEPEM-UFSC/people) com permissão de escrita no repositório.
-- Aprovador de cada assinatura: [Tiago Olivoto](https://github.com/TiagoOlivoto).
-
-Toda mudança passa pelos testes do CI, com auditoria de dependências e CodeQL, antes de gerar uma versão.
-
-### Privacidade
-
-Os dados do currículo e os comprovantes ficam no computador do usuário e nunca são enviados. O programa só se conecta a outros sistemas nestes casos:
-
-- **Cadastro de usuário:** na primeira abertura, o usuário informa nome, e-mail, categoria (estudante, professor, pós-doc etc.), instituição (escolhida numa lista de instituições de ensino e pesquisa do Brasil, gerada do Censo da Educação Superior/INEP e do ROR por `scripts/gerar_instituicoes.py`), país, estado e cidade, numa tela que explica o envio. Esses dados, com a versão do app, o sistema operacional e um identificador aleatório da instalação, são enviados a cada abertura ao servidor do projeto (Supabase, mantido pelo NEPEM/UFSC), apenas para saber quem usa o app, onde e em qual versão. Não são compartilhados com terceiros. O usuário pode corrigi-los em Sobre › Meu cadastro e pedir a exclusão ao desenvolvedor.
-- **Verificação de atualizações:** ao abrir, no máximo duas vezes por dia, o app consulta a página pública de versões do GitHub (`api.github.com`). Nenhum dado do usuário vai nessa consulta. Ela pode ser desligada em Sobre › "Verificar ao abrir o app".
-- **Funções de busca, quando o usuário as usa:** consultar um DOI, o ORCID ou o OpenAlex, ou baixar o PDF de acesso aberto de um artigo.
-
-This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
-
-## Autoria
-
-Prof. Dr. Tiago Olivoto, LEMGAD/NEPEM/UFSC.
-
-## Licença
-
-[MIT](LICENSE). Os componentes de terceiros incluídos em `ui/vendor/` (pdf.js, tesseract.js, pdf-lib, fontkit e qrcode) mantêm as licenças dos seus projetos de origem; a do pdf.js (Apache-2.0) está em `ui/vendor/pdfjs/LICENSE`.
+[MIT](LICENSE). Os componentes em `ui/vendor/` mantêm as licenças dos projetos de origem.
