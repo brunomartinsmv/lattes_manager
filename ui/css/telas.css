@@ -80,6 +80,8 @@ button.hm-linha:hover,
 .fila-card header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; }
 .fila-card h3 { grid-column: 1 / -1; }
 .fila-card h3 { font-size: calc(16px * var(--font-scale)); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.fila-resumo { display: block; color: var(--text-secondary); font-size: var(--t-s); }
+.fila-card header .fila-resumo { grid-column: 1 / -1; font-size: var(--t-m); overflow-wrap: anywhere; }
 .fila-meta,
 .fila-pos { color: var(--text-secondary); }
 .fila-pos { white-space: nowrap; font-variant-numeric: tabular-nums; }

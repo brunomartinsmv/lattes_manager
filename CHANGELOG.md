@@ -6,6 +6,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não publicado]
 
+### Corrigido
+
+- A fila de pendências mostra função, período, curso ou veículo. Antes, vínculos diferentes na mesma instituição apareciam iguais.
+
 ## [2.0.0] - 2026-12-28
 
 ### Adicionado
