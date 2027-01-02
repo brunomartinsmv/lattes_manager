@@ -81,7 +81,9 @@ button.hm-linha:hover,
 .fila-card h3 { grid-column: 1 / -1; }
 .fila-card h3 { font-size: calc(16px * var(--font-scale)); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .fila-resumo { display: block; color: var(--text-secondary); font-size: var(--t-s); }
-.fila-card header .fila-resumo { grid-column: 1 / -1; font-size: var(--t-m); overflow-wrap: anywhere; }
+.fila-card header .fila-resumo { grid-column: 1 / -1; margin-top: -4px; font-size: var(--t-m); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.fila-lista .hm-linha { padding: 8px 12px; }
+.fila-lista .hm-linha small { flex: 0 1 auto; max-width: 40%; text-align: right; }
 .fila-meta,
 .fila-pos { color: var(--text-secondary); }
 .fila-pos { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -201,6 +203,8 @@ button.hm-linha:hover,
 .tl-body > .fpills { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 0 16px; max-width: 100vw; scrollbar-width: none; }
   .fpills .fpill { flex: none; }
   .fila-solte { min-height: 140px; }
+  .fila-lista .hm-linha { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: start; gap: 4px 12px; padding: 8px 12px; }
+  .fila-lista .hm-linha small { grid-column: 2; max-width: none; text-align: left; }
   .fila-card footer .btn { flex: 1 1 auto; }
   .fila-nav { width: 100%; }
   .fila-card footer .fila-nav .btn-icone { flex: 0 0 48px; }

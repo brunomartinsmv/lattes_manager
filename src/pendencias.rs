@@ -6,7 +6,7 @@ use crate::db::queries;
 use crate::files::linker;
 use rusqlite::Connection;
 use serde::Serialize;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 /// Tipo de pendência. Serializado em snake_case (`sem_comprovante`, `arquivo_ausente`...).
@@ -157,36 +157,83 @@ fn of_record(cat: &str, r: &RecordDto, root: &Path) -> Vec<(Kind, Option<String>
     out
 }
 
+/// Retira um sufixo `" — <rótulo>"` quando ele apenas repete o rótulo principal
+/// (ex.: `"Bolsista — Instituto X"` quando o rótulo já é `"Instituto X"`).
+fn sem_rotulo_final<'a>(texto: &'a str, rotulo: &str) -> &'a str {
+    let texto = texto.trim();
+    if let Some((antes, depois)) = texto.rsplit_once(" — ") {
+        if depois.trim().to_lowercase() == rotulo.trim().to_lowercase() {
+            return antes.trim();
+        }
+    }
+    texto
+}
+
+/// Confere se `trecho` já aparece em `texto` como termo inteiro (respeitando limites de
+/// palavra, para não descartar um nome curto como "Ana" dentro de "Anatomia").
+fn contem_termo(texto: &str, trecho: &str) -> bool {
+    let texto = texto.to_lowercase();
+    let trecho = trecho.to_lowercase();
+    if trecho.is_empty() {
+        return true;
+    }
+    let mut inicio = 0;
+    while let Some(pos) = texto[inicio..].find(&trecho) {
+        let abs = inicio + pos;
+        let fim = abs + trecho.len();
+        let antes_ok = texto[..abs]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !c.is_alphanumeric());
+        let depois_ok = texto[fim..]
+            .chars()
+            .next()
+            .is_none_or(|c| !c.is_alphanumeric());
+        if antes_ok && depois_ok {
+            return true;
+        }
+        let Some(c) = texto[abs..].chars().next() else {
+            break;
+        };
+        inicio = abs + c.len_utf8();
+    }
+    false
+}
+
 /// Junta o que o registro tem além do rótulo, sem repetir.
-fn resumo(conn: &Connection, cat: &str, r: &RecordDto, rotulo: &str) -> String {
-    // Na atuação o rótulo é a instituição, e a função só existe na coluna `titulo`.
-    let funcao = (cat == "atuacao")
-        .then(|| {
-            conn.query_row("SELECT titulo FROM atuacao WHERE id = ?1", [r.id], |l| {
-                l.get::<_, Option<String>>(0)
-            })
-            .ok()
-            .flatten()
-        })
-        .flatten()
-        .map(|t| t.split(" — ").next().unwrap_or_default().to_string());
+fn resumo(r: &RecordDto, rotulo: &str, titulo_atuacao: Option<&str>) -> String {
     let mut partes: Vec<String> = Vec::new();
     for p in [
-        &funcao,
-        &r.enquadramento,
-        &r.vinculo,
-        &r.disciplina,
-        &r.curso,
-        &r.journal,
-        &r.instituicao,
-        &r.aluno,
-        &r.descricao,
+        titulo_atuacao,
+        r.enquadramento.as_deref(),
+        r.vinculo.as_deref(),
+        r.disciplina.as_deref(),
+        r.curso.as_deref(),
+        r.journal.as_deref(),
+        r.instituicao.as_deref(),
+        r.aluno.as_deref(),
+        r.descricao.as_deref(),
     ]
     .into_iter()
     .flatten()
     {
-        let p = p.trim();
-        if !p.is_empty() && !rotulo.contains(p) && !partes.iter().any(|x| x.contains(p)) {
+        let p = sem_rotulo_final(p, rotulo);
+        if p.is_empty() || contem_termo(rotulo, p) || partes.iter().any(|x| contem_termo(x, p)) {
+            continue;
+        }
+        // Quando um trecho posterior engloba outro já incluído (ex.: "Física I (Engenharia)"
+        // após "Física I"), substitui o mais curto em vez de repetir.
+        if let Some(pos) = partes.iter().position(|x| contem_termo(p, x)) {
+            partes[pos] = p.to_string();
+            let mut i = pos + 1;
+            while i < partes.len() {
+                if contem_termo(p, &partes[i]) {
+                    partes.remove(i);
+                } else {
+                    i += 1;
+                }
+            }
+        } else {
             partes.push(p.to_string());
         }
     }
@@ -198,6 +245,17 @@ pub fn scan(conn: &Connection, root: &Path) -> Result<Relatorio, String> {
     let mut rel = Relatorio::default();
     for cat in crate::tools::all_categories(conn) {
         let recs = queries::get_records(conn, &cat, None, None, None).map_err(|e| e.to_string())?;
+        // Na atuação o rótulo é a instituição, e a função só existe na coluna `titulo`.
+        let titulos_atuacao: HashMap<i64, String> = if cat == "atuacao" {
+            conn.prepare("SELECT id, titulo FROM atuacao WHERE titulo IS NOT NULL")
+                .and_then(|mut stmt| {
+                    stmt.query_map([], |l| Ok((l.get::<_, i64>(0)?, l.get::<_, String>(1)?)))
+                        .and_then(|rows| rows.collect())
+                })
+                .unwrap_or_default()
+        } else {
+            HashMap::new()
+        };
         for r in recs {
             rel.total_registros += 1;
             let found = of_record(&cat, &r, root);
@@ -208,7 +266,7 @@ pub fn scan(conn: &Connection, root: &Path) -> Result<Relatorio, String> {
                 rel.registros_com_pendencia += 1;
             }
             let titulo = crate::tools::label_of(&r);
-            let resumo = resumo(conn, &cat, &r, &titulo);
+            let resumo = resumo(&r, &titulo, titulos_atuacao.get(&r.id).map(String::as_str));
             for (kind, detalhe) in found {
                 *rel.por_tipo.entry(kind.key().to_string()).or_default() += 1;
                 rel.itens.push(Pendencia {
@@ -382,5 +440,88 @@ mod resumo_tests {
         let mut r: Vec<&str> = rel.itens.iter().map(|i| i.resumo.as_str()).collect();
         r.sort_unstable();
         assert_eq!(r, ["Bolsista · 2020 a 2021", "Revisor · 2026 a atual"]);
+    }
+
+    #[test]
+    fn nao_duplica_encargos_disciplinas_nem_prefixos_em_atuacao() {
+        let conn = crate::db::open_in_memory().unwrap();
+        conn.execute_batch(
+            r#"
+            -- Encargo importado do XML: titulo e descricao iguais com " — " no conteúdo
+            INSERT INTO atuacao (id, ano, tipo, instituicao, titulo, descricao)
+              VALUES (1, 2024, 'Comissão', 'UFSC',
+                      'Membro de comissão — Departamento de Física',
+                      'Membro de comissão — Departamento de Física');
+            -- Disciplina importada em atuacao: descricao engloba titulo
+            INSERT INTO atuacao (id, ano, tipo, instituicao, titulo, enquadramento, descricao)
+              VALUES (2, 2024, 'Encargos Graduação', 'UFMT', 'Física I', 'Docente',
+                      'Física I (Engenharia Civil)');
+            -- Vínculo mais específico após função curta, com variação de maiúsculas
+            INSERT INTO atuacao (id, ano, tipo, instituicao, titulo, enquadramento, vinculo, descricao)
+              VALUES (3, 2023, 'Atuação profissional', 'UFMT', 'Bolsista — UFMT',
+                      'bolsista', 'Bolsista recém-doutor', '03/2023 a 12/2024');
+            -- Encargo cujo sufixo após " — " coincide com a instituição
+            INSERT INTO atuacao (id, ano, tipo, instituicao, titulo, descricao)
+              VALUES (4, 2022, 'Chefia', 'UFSC', 'Chefe de departamento — UFSC',
+                      'Chefe de departamento — UFSC');
+            "#,
+        )
+        .unwrap();
+        let rel = scan(&conn, Path::new(".")).unwrap();
+        let por_id = |id: i64| {
+            rel.itens
+                .iter()
+                .find(|p| p.category == "atuacao" && p.id == id)
+                .unwrap()
+                .resumo
+                .as_str()
+        };
+        assert_eq!(por_id(1), "Membro de comissão — Departamento de Física");
+        assert_eq!(por_id(2), "Física I (Engenharia Civil) · Docente");
+        assert_eq!(por_id(3), "Bolsista recém-doutor · 03/2023 a 12/2024");
+        assert_eq!(por_id(4), "Chefe de departamento");
+    }
+
+    #[test]
+    fn respeita_limites_de_palavra_e_mostra_veiculo_e_curso() {
+        let conn = crate::db::open_in_memory().unwrap();
+        conn.execute_batch(
+            r#"
+            -- "Ana" aparece dentro de "Anatomia", mas não é repetição do nome da aluna
+            INSERT INTO orientacoes (id, ano, tipo, titulo, aluno)
+              VALUES (1, 2025, 'Mestrado', 'Anatomia foliar do Cerrado', 'Ana');
+            -- Aqui "Ana" já aparece como termo inteiro no título
+            INSERT INTO orientacoes (id, ano, tipo, titulo, aluno)
+              VALUES (2, 2025, 'Mestrado', 'Estudo sobre clima — Ana', 'Ana');
+            -- Produção mostra veículo
+            INSERT INTO producoes (id, ano, tipo, titulo, journal)
+              VALUES (3, 2024, 'Livros', 'Manual de campo', 'Editora UFMT');
+            -- Inovação mostra instituição e descrição
+            INSERT INTO inovacao (id, ano, tipo, titulo, instituicao, descricao)
+              VALUES (4, 2024, 'Software', 'Lattes Manager', 'UFMT', 'Gestor de comprovantes');
+            "#,
+        )
+        .unwrap();
+        let rel = scan(&conn, Path::new(".")).unwrap();
+        let resumo_de = |cat: &str, id: i64| {
+            rel.itens
+                .iter()
+                .find(|p| p.category == cat && p.id == id)
+                .unwrap()
+                .resumo
+                .as_str()
+        };
+        assert_eq!(resumo_de("orientacoes", 1), "Ana");
+        assert_eq!(resumo_de("orientacoes", 2), "");
+        assert_eq!(resumo_de("producoes", 3), "Editora UFMT");
+        assert_eq!(resumo_de("inovacao", 4), "UFMT · Gestor de comprovantes");
+
+        // Registro de disciplina (campo curso) diretamente em resumo()
+        let disc = RecordDto {
+            disciplina: Some("Cálculo I".into()),
+            curso: Some("Física".into()),
+            ..Default::default()
+        };
+        assert_eq!(resumo(&disc, "Cálculo I", None), "Física");
     }
 }

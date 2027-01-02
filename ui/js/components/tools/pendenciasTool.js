@@ -144,7 +144,7 @@ export function renderPendenciasTool(view) {
           <p class="fila-meta">${escapeHtml(ondeMeta)}</p>
           <span class="fila-pos">${i + 1} de ${fila.length}</span>
           <h3>${escapeHtml(item.titulo)}</h3>
-          ${item.resumo ? `<p class="fila-resumo">${escapeHtml(item.resumo)}</p>` : ""}
+          ${item.resumo ? `<p class="fila-resumo" title="${escapeHtml(item.resumo)}">${escapeHtml(item.resumo)}</p>` : ""}
         </header>
         ${arquivo ? `<button type="button" class="fila-solte" id="fila-solte" ${st.enviando ? "disabled" : ""}>
             ${icone("upload", 24)}
@@ -165,7 +165,7 @@ export function renderPendenciasTool(view) {
       ${fila.length > 1 ? `<section class="hm-panel">
         <header><h2>Na fila</h2>${TIPOS[st.tipo]?.[2] ? `<button type="button" class="hm-link" id="fila-lote">${TIPOS[st.tipo][3]}</button>` : ""}</header>
         <ul class="hm-lista fila-lista">${fila.slice(0, st.mostrar || 8).map((r) => `<li><button type="button" class="hm-linha ${r === item ? "atual" : ""}" ${r === item ? 'aria-current="true"' : ""} data-ir-para="${escapeHtml(chaveDe(r))}">
-          <span class="hm-ano">${r.ano ?? ""}</span><span class="hm-corta">${escapeHtml(r.titulo)}${r.resumo ? `<span class="fila-resumo hm-corta">${escapeHtml(r.resumo)}</span>` : ""}</span><small>${r.faltas.map((f) => TIPOS[f.tipo]?.[0] || f.tipo).join(", ")}</small></button></li>`).join("")}</ul>
+          <span class="hm-ano">${r.ano ?? ""}</span><span class="hm-dois"><span class="hm-corta">${escapeHtml(r.titulo)}</span>${r.resumo ? `<span class="fila-resumo hm-corta">${escapeHtml(r.resumo)}</span>` : ""}</span><small>${r.faltas.map((f) => TIPOS[f.tipo]?.[0] || f.tipo).join(", ")}</small></button></li>`).join("")}</ul>
         ${fila.length > (st.mostrar || 8) ? `<button type="button" class="hm-link hm-mais" id="fila-mais">Mostrar mais</button>` : ""}
       </section>` : ""}`;
   }
