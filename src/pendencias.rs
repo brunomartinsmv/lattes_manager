@@ -43,6 +43,8 @@ pub struct Pendencia {
     pub id: i64,
     /// Rótulo do registro (título, descrição, disciplina, aluno ou tipo).
     pub titulo: String,
+    /// O que distingue registros de mesmo rótulo: função, período, curso, veículo…
+    pub resumo: String,
     pub ano: Option<i64>,
     /// Tipo do registro (ex.: "Artigos completos").
     pub tipo: Option<String>,
@@ -155,6 +157,42 @@ fn of_record(cat: &str, r: &RecordDto, root: &Path) -> Vec<(Kind, Option<String>
     out
 }
 
+/// Junta o que o registro tem além do rótulo, sem repetir.
+fn resumo(conn: &Connection, cat: &str, r: &RecordDto, rotulo: &str) -> String {
+    // Na atuação o rótulo é a instituição, e a função só existe na coluna `titulo`.
+    let funcao = (cat == "atuacao")
+        .then(|| {
+            conn.query_row("SELECT titulo FROM atuacao WHERE id = ?1", [r.id], |l| {
+                l.get::<_, Option<String>>(0)
+            })
+            .ok()
+            .flatten()
+        })
+        .flatten()
+        .map(|t| t.split(" — ").next().unwrap_or_default().to_string());
+    let mut partes: Vec<String> = Vec::new();
+    for p in [
+        &funcao,
+        &r.enquadramento,
+        &r.vinculo,
+        &r.disciplina,
+        &r.curso,
+        &r.journal,
+        &r.instituicao,
+        &r.aluno,
+        &r.descricao,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        let p = p.trim();
+        if !p.is_empty() && !rotulo.contains(p) && !partes.iter().any(|x| x.contains(p)) {
+            partes.push(p.to_string());
+        }
+    }
+    partes.join(" · ")
+}
+
 /// Varre todas as categorias (padrão e personalizadas) e lista as pendências de cada registro.
 pub fn scan(conn: &Connection, root: &Path) -> Result<Relatorio, String> {
     let mut rel = Relatorio::default();
@@ -170,12 +208,14 @@ pub fn scan(conn: &Connection, root: &Path) -> Result<Relatorio, String> {
                 rel.registros_com_pendencia += 1;
             }
             let titulo = crate::tools::label_of(&r);
+            let resumo = resumo(conn, &cat, &r, &titulo);
             for (kind, detalhe) in found {
                 *rel.por_tipo.entry(kind.key().to_string()).or_default() += 1;
                 rel.itens.push(Pendencia {
                     category: cat.clone(),
                     id: r.id,
                     titulo: titulo.clone(),
+                    resumo: resumo.clone(),
                     ano: r.ano,
                     tipo: r.tipo.clone(),
                     kind,
@@ -316,5 +356,31 @@ mod tests {
         .unwrap();
         let rel = scan(&conn, tmp.path()).unwrap();
         assert_eq!(kinds(&rel, "producoes", 1), vec![Kind::ArquivoAusente]);
+    }
+}
+
+#[cfg(test)]
+mod resumo_tests {
+    use super::*;
+
+    #[test]
+    fn distingue_atuacoes_da_mesma_instituicao() {
+        let conn = crate::db::open_in_memory().unwrap();
+        for (funcao, periodo) in [("Bolsista", "2020 a 2021"), ("Revisor", "2026 a atual")] {
+            let o = serde_json::json!({"ano": 2026, "tipo": "Atuação profissional",
+                "instituicao": "Instituto X", "descricao": periodo});
+            let id = queries::insert_record(&conn, "atuacao", &o, None, None)
+                .unwrap()
+                .id;
+            conn.execute(
+                "UPDATE atuacao SET titulo = ?1 WHERE id = ?2",
+                rusqlite::params![format!("{funcao} — Instituto X"), id],
+            )
+            .unwrap();
+        }
+        let rel = scan(&conn, Path::new(".")).unwrap();
+        let mut r: Vec<&str> = rel.itens.iter().map(|i| i.resumo.as_str()).collect();
+        r.sort_unstable();
+        assert_eq!(r, ["Bolsista · 2020 a 2021", "Revisor · 2026 a atual"]);
     }
 }
